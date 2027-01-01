@@ -10,6 +10,7 @@ const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 const PELURU := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 
 @onready var sprite: Sprite2D = get_node_or_null("Sprite2D")
@@ -189,6 +190,8 @@ func _tembak(musuh: Node2D) -> void:
 	var peluru = PELURU.instantiate()
 	if peluru == null:
 		return
+	# Peluru turret ikut lapisan kawasan penciptanya (lalai 0: luar/atas bumbung).
+	peluru.set_meta(LapisanRef.META_ID_LAPISAN, LapisanRef.id_pencipta_entiti(self))
 	get_tree().current_scene.add_child(peluru)
 	var arah: Vector2 = (musuh.global_position - global_position).normalized()
 	if arah == Vector2.ZERO:

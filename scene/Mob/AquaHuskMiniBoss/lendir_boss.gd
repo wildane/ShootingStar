@@ -44,6 +44,9 @@ var skala_sprite_asas: Vector2 = Vector2(0.55, 0.55)
 var skala_glow_asas: Vector2 = Vector2.ONE
 
 func _ready() -> void:
+	# Z lendir ikut id_lapisan_penembak melalui resolver z TheAquaHusk.
+	LapisanRef.daftar_entiti_z(self)
+	LapisanRef.z_asal_entiti(self)
 	if NetworkManager.mod_server:
 		add_to_group("LendirServer")
 	if visual_mp:

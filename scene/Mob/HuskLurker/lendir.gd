@@ -35,6 +35,10 @@ var badan_kena: Node = null
 @onready var sprite: Sprite2D = $Sprite2D
 
 func _ready() -> void:
+	# Z lendir ikut id_lapisan_penembak melalui resolver z TheAquaHusk:
+	# lendir mob dalam (ID 1) kekal < 50; lendir luar (ID 0) di atas bumbung > 50.
+	LapisanRef.daftar_entiti_z(self)
+	LapisanRef.z_asal_entiti(self)
 	if NetworkManager.mod_server:
 		add_to_group("LendirServer")
 	if visual_mp:

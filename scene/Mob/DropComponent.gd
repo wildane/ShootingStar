@@ -5,6 +5,7 @@ class_name DropComponent
 extends Node2D
 
 const SkillRef := preload("res://scene/Skill/Skill.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 @export var drop_scenes: Array[PackedScene] = []
 @export var drop_percentages: Array[float] = [50.0, 35.0, 10.0, 5.0]
@@ -104,7 +105,17 @@ func trigger_drop(banyak: int = 1, peluang_rare: float = -1.0, roll_rare: float 
 	if not barang_baru: return
 	
 	barang_baru.global_position = global_position
+	# Item jatuh ikut lapisan kawasan pencipta: konsol/husk dalam TheAquaHusk
+	# -> ID 1 (bawah bumbung); meteorit/mob luar -> ID 0 (atas bumbung jika
+	# dalam footprint).
+	barang_baru.set_meta(LapisanRef.META_ID_LAPISAN, LapisanRef.id_pencipta_entiti(self))
 	get_tree().current_scene.add_child(barang_baru)
+	# Item jatuh ikut resolver z berpusat (ID 0 dalam footprint -> > 50,
+	# ID 1 dalam -> < 50) dan terus dikemas kini oleh pengurus z.
+	if barang_baru is CanvasItem:
+		LapisanRef.daftar_entiti_z(barang_baru as CanvasItem)
+		if barang_baru is Node2D:
+			LapisanRef.atur_z_pada_posisi(barang_baru as Node2D)
 	print("DropComponent: BERJAYA SPAWN -> ", barang_baru.name)
 	
 	# Ekstrak data teks, gambar ikon, DAN laluan fail .tscn asal

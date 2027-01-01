@@ -23,6 +23,18 @@ const BIT_KAWASAN: Array[int] = [32, 64, 256, 512]
 ## dalam TheAquaHusk (ID 1) tidak memeriksanya.
 const BIT_PENGHALANG_BUMBUNG: int = 1 << 10
 const GRUP_PENGHALANG_BUMBUNG: String = "PenghalangBumbungAqua"
+## Z sprite bumbung TheAquaHusk. Entiti luar/atas bumbung (ID 0) di dalam
+## footprint mesti dilukis di atasnya (> 51); entiti dalam (ID 1) kekal < 50
+## supaya tersorok di bawah bumbung bila pemain di luar.
+const Z_BUMBUNG: int = 50
+const Z_ATAS_BUMBUNG: int = 51
+## Kumpulan nod dinamik yang z-nya dikemas kini oleh pengurus z TheAquaHusk
+## (KegelapanAquaHusk._kemas_z_lapisan_dinamik). Daftar bila _ready.
+const GRUP_ENTITI_Z: String = "EntitiZAquaHusk"
+## Meta z asal sebelum diangkat ke atas bumbung.
+const META_Z_ASAL: String = "z_lapisan_asal"
+## Meta medan ID lapisan untuk entiti tanpa medan id_lapisan_kawasan.
+const META_ID_LAPISAN: String = "id_lapisan_kawasan"
 
 
 static func bit_untuk_id(id: int) -> int:
@@ -115,6 +127,107 @@ static func mask_mob_dengan_penghalang(nod: Node, mask: int) -> int:
 	if mob_dalam_kawasan_aqua(nod):
 		return mask & ~BIT_PENGHALANG_BUMBUNG
 	return mask | BIT_PENGHALANG_BUMBUNG
+
+
+## ID lapisan kawasan untuk entiti dinamik (pemain, peluru, dron, loot, kesan).
+## Urutan sumber yang konsisten:
+## 1. Medan/meta id_lapisan_kawasan (pemain, proksi MP, MP cermin, tag cipta).
+## 2. Medan id_lapisan_penembak (lendir mob).
+## 3. Kumpulan MobTheAquaHusk (mob/boss dalam TheAquaHusk).
+## 4. Dron: ikut lapisan pemain sasaran (target_player).
+## 5. Keturunan nod TheAquaHusk (kesan/partikel/item dicipta dalam kawasan).
+## 6. Lalai ID 0 (luar/atas bumbung).
+static func id_entiti_dinamik(nod: Node) -> int:
+	if nod == null or not is_instance_valid(nod):
+		return ID_LUAR
+	if "id_lapisan_kawasan" in nod:
+		return maxi(0, int(nod.get("id_lapisan_kawasan")))
+	if nod.has_meta(META_ID_LAPISAN):
+		return maxi(0, int(nod.get_meta(META_ID_LAPISAN)))
+	if "id_lapisan_penembak" in nod:
+		return maxi(0, int(nod.get("id_lapisan_penembak")))
+	if nod.is_in_group(GRUP_MOB_AQUA):
+		return ID_AQUA
+	if "target_player" in nod:
+		var tp = nod.get("target_player")
+		if tp is Node and is_instance_valid(tp):
+			return id_dari_nod(tp as Node)
+	if dalam_kawasan_aqua(nod):
+		return ID_AQUA
+	return ID_LUAR
+
+
+## ID lapisan bagi entiti yang dicipta oleh `pencipta` (item jatuh, beg,
+## kesan, peluru): ikut lapisan pencipta, contoh pemain ID 0/1, mob dalam
+## TheAquaHusk ID 1, konsol dalam TheAquaHusk ID 1, meteorit luar ID 0.
+static func id_pencipta_entiti(pencipta: Node) -> int:
+	if pencipta == null or not is_instance_valid(pencipta):
+		return ID_LUAR
+	return id_entiti_dinamik(pencipta)
+
+
+## Z sasaran entiti. ID 0 dalam footprint bumbung diangkat ke atas bumbung
+## (z >= 51) sambil mengekalkan susunan relatif asal: z asal 0/4 -> 51,
+## pemain z 10 -> 51, cut-out z 12 -> 53. Z >= 50 dikekalkan. ID 1 atau di
+## luar footprint kekal z asal (< 50 untuk kandungan dalam).
+static func z_entiti(lap: int, z_asal: int, dalam_footprint: bool) -> int:
+	if lap == ID_LUAR and dalam_footprint and z_asal < Z_BUMBUNG:
+		return Z_ATAS_BUMBUNG + maxi(0, z_asal - 10)
+	return z_asal
+
+
+## Z asal entiti sebelum diangkat. Disimpan sekali dalam meta META_Z_ASAL.
+static func z_asal_entiti(nod: CanvasItem) -> int:
+	if not nod.has_meta(META_Z_ASAL):
+		nod.set_meta(META_Z_ASAL, nod.z_index)
+	return int(nod.get_meta(META_Z_ASAL))
+
+
+## Tetapkan z entiti ikut lapisan dan sama ada posisinya dalam footprint
+## bumbung TheAquaHusk. `lap < 0` bermaksud baca lapisan dari nod sendiri.
+static func atur_z(nod: CanvasItem, dalam_footprint: bool, lap: int = -1) -> int:
+	if nod == null or not is_instance_valid(nod):
+		return 0
+	var z_asal: int = z_asal_entiti(nod)
+	if lap < 0:
+		lap = id_entiti_dinamik(nod)
+	var z_target: int = z_entiti(lap, z_asal, dalam_footprint)
+	if nod.z_index != z_target:
+		nod.z_index = z_target
+	return z_target
+
+
+## Cari nod TheAquaHusk yang footprint bumbungnya mengandungi posisi dunia.
+static func aqua_di_posisi(pokok: SceneTree, pos: Vector2) -> Node:
+	if pokok == null:
+		return null
+	for a in pokok.get_nodes_in_group("KegelapanAquaHusk"):
+		if a is Node2D and a.has_method("di_atas_bumbung") \
+				and bool(a.call("di_atas_bumbung", pos)):
+			return a
+	return null
+
+
+## Kemas z entiti berdasarkan posisi duniainya sekarang (cari footprint aqua).
+static func atur_z_pada_posisi(nod: Node2D) -> int:
+	if nod == null or not is_instance_valid(nod):
+		return 0
+	var dalam_footprint: bool = false
+	var pokok: SceneTree = nod.get_tree() if nod.is_inside_tree() else null
+	if pokok != null:
+		dalam_footprint = aqua_di_posisi(pokok, nod.global_position) != null
+	return atur_z(nod, dalam_footprint)
+
+
+## Daftar entiti dinamik dalam GRUP_ENTITI_Z dan tag lapisan pilihan. Panggil
+## selepas nod masuk pokok (add_child).
+static func daftar_entiti_z(nod: CanvasItem, lap: int = -1) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	if lap >= 0 and not nod.has_meta(META_ID_LAPISAN):
+		nod.set_meta(META_ID_LAPISAN, maxi(0, lap))
+	if nod.is_inside_tree() and not nod.is_in_group(GRUP_ENTITI_Z):
+		nod.add_to_group(GRUP_ENTITI_Z)
 
 
 ## ID lapisan kawasan klien di server; -1 bila tiada (ujian lama).

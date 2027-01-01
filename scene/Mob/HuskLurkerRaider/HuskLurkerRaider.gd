@@ -323,6 +323,9 @@ func _serang_sasaran() -> void:
 		_hancurkan_sasaran(sasaran, null)
 		return
 
+	# Raider ialah mob luar (ID 0): lendirnya mesti ikut lapisan penembak.
+	if "id_lapisan_penembak" in lendir:
+		lendir.set("id_lapisan_penembak", LapisanRef.id_dari_nod(self))
 	get_tree().current_scene.add_child(lendir)
 	if lendir is Node2D:
 		(lendir as Node2D).global_position = global_position + ke.normalized() * 10.0

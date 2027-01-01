@@ -9,6 +9,7 @@ const PLAYER_SCENE := preload("res://scene/astro/astro2.tscn")
 const METEOR_SCENE := preload("res://scene/meteorite/meteoritecluster.tscn")
 const BentukLombongRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
 const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
@@ -1129,8 +1130,26 @@ func _pakai_lapisan_pemain_jauh(nod, id: String) -> void:
 		nod.set("id_lapisan_kawasan", lap)
 	else:
 		nod.set_meta("id_lapisan_kawasan", lap)
+	# Z ikut resolver berpusat: ID 0 dalam footprint bumbung -> z 51,
+	# cut-out 53; ID 1 dalam -> z asal 10, cut-out 12.
 	if nod is Node2D:
-		(nod as Node2D).z_index = 51 if lap == 0 else 10
+		LapisanRef.atur_z_pada_posisi(nod as Node2D)
+	var cut := (nod as Node).get_node_or_null("AuroraVisual/CutoutVisual")
+	if cut != null and cut.has_method("kemas_z_lapisan"):
+		cut.call("kemas_z_lapisan")
+
+
+## ID lapisan kawasan bagi pemain MP berdasarkan id pemilik dalam data server.
+func _id_lapisan_pemain_mp(id_pemain: String) -> int:
+	if id_pemain == "":
+		return LapisanRef.ID_LUAR
+	if id_pemain == str(NetworkManager.user_id):
+		var pt := get_tree().get_first_node_in_group("Player") if is_inside_tree() else null
+		return LapisanRef.id_dari_nod(pt) if pt != null else LapisanRef.ID_LUAR
+	var pj = _pemain_jauh.get(id_pemain, null)
+	if pj != null and is_instance_valid(pj) and pj is Node:
+		return LapisanRef.id_dari_nod(pj as Node)
+	return int(_lapisan_jauh.get(id_pemain, LapisanRef.ID_LUAR))
 
 
 func _on_world_update(players: Dictionary) -> void:
@@ -2486,10 +2505,13 @@ func _on_beg_update(data: Dictionary) -> void:
 			beg = BEG_BARANG_SCRIPT.new()
 			beg.name = "BegBarang_%s" % id
 			beg.set_meta("id_server", id_srv)
+			beg.set_meta(LapisanRef.META_ID_LAPISAN, maxi(0, int(item.get("id_lapisan", 0))))
 			ibu.add_child(beg)
 			_beg_server[id] = beg
 		if beg.has_method("pakai_state_beg_server"):
 			beg.call("pakai_state_beg_server", item)
+		if beg is Node2D:
+			LapisanRef.atur_z_pada_posisi(beg as Node2D)
 	for id in _beg_server.keys():
 		if wujud.has(id):
 			continue
@@ -4438,6 +4460,7 @@ func _main_kesan_turret_shot(data: Dictionary) -> void:
 		(peluru as Area2D).collision_layer = 0
 		(peluru as Area2D).collision_mask = 0
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	peluru.set_meta(LapisanRef.META_ID_LAPISAN, LapisanRef.ID_LUAR)
 	peluru.global_rotation = float(data.get("rot", 0.0))
 	get_tree().current_scene.add_child(peluru)
 	peluru.global_position = pos
@@ -4518,6 +4541,7 @@ func _main_kesan_drone_shot(data: Dictionary) -> void:
 	var arah := sasaran - pos
 	if arah.length() > 0.001:
 		peluru.global_rotation = arah.angle()
+	peluru.set_meta(LapisanRef.META_ID_LAPISAN, _id_lapisan_pemain_mp(str(data.get("owner", ""))))
 	get_tree().current_scene.add_child(peluru)
 	peluru.global_position = pos
 	_peluru_dron[pid] = peluru
@@ -4549,6 +4573,7 @@ func _main_kesan_gun_shot(data: Dictionary) -> void:
 			var arah := sasaran - pos
 			if arah.length() > 0.001:
 				peluru.global_rotation = arah.angle()
+			peluru.set_meta(LapisanRef.META_ID_LAPISAN, _id_lapisan_pemain_mp(str(data.get("owner", ""))))
 			var bekas: Node = get_tree().current_scene
 			if bekas == null:
 				bekas = get_parent()
@@ -5428,6 +5453,9 @@ func _main_kesan_lendir_muncul(data: Dictionary) -> void:
 	# Bendera visual mesti ditetapkan sebelum masuk pokok supaya _ready tidak
 	# menyambung body_entered dan tidak mengaktifkan collision.
 	lendir.set("visual_mp", true)
+	# Lapisan lendir ikut jenis penembak: raider luar (0), husk/boss dalam (1).
+	if "id_lapisan_penembak" in lendir:
+		lendir.set("id_lapisan_penembak", 0 if str(data.get("jenis", "husk")) == "raider" else 1)
 	var arah := Vector2(float(data.get("dx", 1.0)), float(data.get("dy", 0.0)))
 	if arah.length() > 0.001:
 		arah = arah.normalized()

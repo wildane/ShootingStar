@@ -56,6 +56,7 @@ func _beg_norm(d: Dictionary, id: int) -> Dictionary:
 		"x": float(d.get("x", 0.0)),
 		"y": float(d.get("y", 0.0)),
 		"baki": clampf(float(d.get("baki", MASA_DESPAWN_BEG)), 0.0, MASA_DESPAWN_BEG),
+		"id_lapisan": maxi(0, int(d.get("id_lapisan", 0))),
 		"simpanan": simpanan,
 	}
 
@@ -111,6 +112,7 @@ func _simpan_beg() -> void:
 			"x": float(b.get("x", 0.0)),
 			"y": float(b.get("y", 0.0)),
 			"baki": float(b.get("baki", 0.0)),
+			"id_lapisan": maxi(0, int(b.get("id_lapisan", 0))),
 			"simpanan": b.get("simpanan", []),
 		}
 	var f := FileAccess.open(FAIL_BEG, FileAccess.WRITE)
@@ -125,6 +127,7 @@ func _beg_data(b: Dictionary) -> Dictionary:
 		"x": float(b.get("x", 0.0)),
 		"y": float(b.get("y", 0.0)),
 		"baki": float(b.get("baki", 0.0)),
+		"id_lapisan": maxi(0, int(b.get("id_lapisan", 0))),
 		"simpanan": b.get("simpanan", []),
 	}
 
@@ -147,8 +150,9 @@ func _hantar_beg() -> void:
 			_hantar(int(cid), data)
 
 ## Cipta beg baharu di server. Pulangkan id beg (0 jika tiada barang).
-func _beg_spawn(pos: Vector2, senarai: Array, baki: float = MASA_DESPAWN_BEG) -> int:
-	var mentah: Dictionary = {"x": pos.x, "y": pos.y, "baki": baki, "simpanan": senarai}
+func _beg_spawn(pos: Vector2, senarai: Array, baki: float = MASA_DESPAWN_BEG, id_lapisan: int = 0) -> int:
+	var mentah: Dictionary = {"x": pos.x, "y": pos.y, "baki": baki,
+		"id_lapisan": maxi(0, id_lapisan), "simpanan": senarai}
 	var id := _beg_id_seterusnya
 	var beg := _beg_norm(mentah, id)
 	if (beg["simpanan"] as Array).is_empty():
@@ -162,8 +166,9 @@ func _beg_spawn(pos: Vector2, senarai: Array, baki: float = MASA_DESPAWN_BEG) ->
 
 ## Part 13: cipta beg baharu atau gabungkan ke beg sedia ada berdekatan.
 ## Drop berulang di lokasi sama masuk beg yang sama, bukan spawn banyak beg.
-func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> int:
-	var bersih: Array = _beg_norm({"x": pos.x, "y": pos.y, "simpanan": senarai}, 0).get("simpanan", [])
+func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0, id_lapisan: int = 0) -> int:
+	var bersih: Array = _beg_norm({"x": pos.x, "y": pos.y, "id_lapisan": maxi(0, id_lapisan),
+		"simpanan": senarai}, 0).get("simpanan", [])
 	if bersih.is_empty():
 		return 0
 	var id_terdekat := ""
@@ -178,6 +183,8 @@ func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> in
 			id_terdekat = str(kid)
 	if id_terdekat != "" and _beg.has(id_terdekat):
 		var beg: Dictionary = _beg[id_terdekat]
+		if not beg.has("id_lapisan"):
+			beg["id_lapisan"] = maxi(0, id_lapisan)
 		var simpanan: Array = beg.get("simpanan", [])
 		for e in bersih:
 			if not boleh_stack_item(str(e.get("id", ""))):
@@ -202,7 +209,7 @@ func _beg_spawn_gabung(pos: Vector2, senarai: Array, radius: float = 64.0) -> in
 		_simpan_beg()
 		_hantar_beg()
 		return int(id_terdekat)
-	return _beg_spawn(pos, bersih)
+	return _beg_spawn(pos, bersih, MASA_DESPAWN_BEG, id_lapisan)
 
 ## Posisi beg yang tidak bertindih dengan kapal, pemain, musuh, beg lain atau
 ## objek pejal (sama seperti BegBarang.pos_drop_selamat dalam singleplayer).
@@ -270,15 +277,19 @@ func _pos_beg_bebas_server(calon: Vector2,
 	return true
 
 ## Buang semua barang daripada inventori pemain ke beg di posisinya (mati).
-func _beg_drop_inventori_pemain(id: int, email: String) -> int:
+func _beg_drop_inventori_pemain(id: int, email: String, id_lapisan: int = -1) -> int:
 	var senarai: Array = _konteks_inventori_email(email)
 	if senarai.is_empty():
 		return 0
 	var pos := Vector2.ZERO
 	if _klien.has(id):
 		pos = _klien[id].get("pos", Vector2.ZERO)
-	# Beg pemain mati mesti di coordinate tepat lokasi mati.
-	var id_beg := _beg_spawn(pos, senarai)
+	var lap: int = id_lapisan
+	if lap < 0 and _klien.has(id):
+		lap = int(_klien[id].get("id_lapisan_kawasan", 0))
+	# Beg pemain mati mesti di coordinate tepat lokasi mati; lapisan ikut
+	# lapisan pemain semasa mati supaya beg atas bumbung nampak di atasnya.
+	var id_beg := _beg_spawn(pos, senarai, MASA_DESPAWN_BEG, maxi(0, lap))
 	_inventori_klien[email] = []
 	_inventori_kotor = true
 	_simpan_inventori()

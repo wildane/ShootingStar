@@ -28,6 +28,16 @@ func _ready():
 		penembak = SuluhanRef.pemain_tempatan_dari(self)
 	if penembak != null and LapisanRef.id_pemain(penembak as Node) == LapisanRef.ID_AQUA:
 		collision_mask |= LapisanRef.bit_untuk_id(LapisanRef.ID_AQUA)
+	# Lapisan kawasan peluru: utamakan meta id_lapisan_kawasan (server/MP),
+	# kemudian lapisan penembak sebenar. Didaftar untuk resolver z berpusat.
+	var lap_peluru: int = LapisanRef.ID_LUAR
+	if has_meta(LapisanRef.META_ID_LAPISAN):
+		lap_peluru = maxi(0, int(get_meta(LapisanRef.META_ID_LAPISAN)))
+	elif penembak != null and is_instance_valid(penembak) and penembak is Node:
+		lap_peluru = LapisanRef.id_dari_nod(penembak as Node)
+	set_meta(LapisanRef.META_ID_LAPISAN, lap_peluru)
+	LapisanRef.daftar_entiti_z(self)
+	LapisanRef.z_asal_entiti(self)
 	
 	var visual = get_node_or_null("Sprite2D")
 	if visual: visual.position = Vector2.ZERO

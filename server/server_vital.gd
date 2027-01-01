@@ -585,10 +585,13 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 	# termasuk equipment yang sedang dipakai. Equipment dikosongkan serta-merta.
 	if bool(v["mati"]) and not mati_sebelum:
 		v["masa_mati"] = Time.get_ticks_msec()
+		var lap_mati: int = 0
 		if _klien.has(id):
+			# Tangkap lapisan asal sebelum reset supaya beg ikut lapisan pemain.
+			lap_mati = int(_klien[id].get("id_lapisan_kawasan", 0))
 			_klien[id]["id_lapisan_kawasan"] = 0
 		_tambah_equipment_pemain_untuk_drop(id, email)
-		_beg_drop_inventori_pemain(id, email)
+		_beg_drop_inventori_pemain(id, email, lap_mati)
 		_kosongkan_equipment_pemain_server(id)
 		# Bunyi mati sekali sahaja, disiar server kepada semua klien MP.
 		Sfx.mainkan("mati", -6.0)

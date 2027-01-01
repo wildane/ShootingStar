@@ -26,6 +26,10 @@ const PUSAT_KEPALA_BASE := Vector2(0.0587188, -3.0620593)
 const PUSAT_KEPALA_ANGKASA := Vector2(-0.1179188, 0.3129593)
 
 func _ready() -> void:
+	# Semua pemain astro2 (tempatan, proksi MP, bot/NPC) ikut resolver z
+	# lapisan TheAquaHusk yang sama. Z asal disimpan sebelum diangkat.
+	add_to_group(LapisanRef.GRUP_ENTITI_Z)
+	LapisanRef.z_asal_entiti(self)
 	_sediakan_komponen_tenaga()
 	_sediakan_komponen_status()
 	if bool(get_meta("local", true)):

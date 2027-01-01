@@ -1515,7 +1515,9 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 	if sumber == "beg":
 		_beg_spawn(pos_beg, [salinan])
 	else:
-		_beg_spawn_gabung(pos_beg, [salinan])
+		# Drop inventori pemain ikut lapisan kawasan pemain (0 atas bumbung/1 dalam).
+		_beg_spawn_gabung(pos_beg, [salinan], 64.0,
+			int(_klien[id].get("id_lapisan_kawasan", 0)) if _klien.has(id) else 0)
 
 func _exit_tree() -> void:
 	for id in _klien.keys():

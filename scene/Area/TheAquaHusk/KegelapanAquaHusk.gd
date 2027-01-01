@@ -427,6 +427,9 @@ func _kemas_kini(delta: float = 0.0) -> void:
 	if not _visual_sedia:
 		_sediakan_visual()
 		_visual_sedia = true
+	# Semua entiti dinamik (pemain, proksi MP, peluru, dron, loot, kesan) ikut
+	# peraturan z lapisan yang sama, tidak kira pemain tempatan ada atau tidak.
+	_kemas_z_lapisan_dinamik()
 	var pemain := _pemain_tempatan()
 	if pemain == null:
 		_tidak_aktif()
@@ -434,17 +437,15 @@ func _kemas_kini(delta: float = 0.0) -> void:
 	var pos: Vector2 = pemain.global_position
 	var dalam: bool = _dalam_gelap_pemain(pemain)
 	dalam_kawasan_semasa = dalam
-	# Pemain luar di atas bumbung dilukis di atas sprite bumbung (z 50).
-	if pemain is Node2D:
-		var p2d := pemain as Node2D
-		var asal: int = int(p2d.get_meta("z_index_lapisan_asal", p2d.z_index))
-		if not p2d.has_meta("z_index_lapisan_asal"):
-			p2d.set_meta("z_index_lapisan_asal", p2d.z_index)
-		if not dalam and di_atas_bumbung(pos):
-			if p2d.z_index < 51:
-				p2d.z_index = 51
-		elif p2d.z_index == 51:
-			p2d.z_index = asal
+	# Pemain palsu tanpa astro2/group (cth ujian) masih diurus ikut posisi.
+	if pemain is CanvasItem and not (pemain as Node).is_in_group(LapisanRef.GRUP_ENTITI_Z):
+		var lap_p: int = LapisanRef.id_entiti_dinamik(pemain)
+		if "id_lapisan_kawasan" not in pemain and not pemain.has_meta(LapisanRef.META_ID_LAPISAN):
+			lap_p = LapisanRef.ID_AQUA if dalam else LapisanRef.ID_LUAR
+		LapisanRef.atur_z(pemain as CanvasItem, di_atas_bumbung(pos), lap_p)
+		var cut_p := (pemain as Node).get_node_or_null("AuroraVisual/CutoutVisual")
+		if cut_p != null and cut_p.has_method("kemas_z_lapisan"):
+			cut_p.call("kemas_z_lapisan")
 		# Visual cut-out (top_level, z mutlak) ikut z pemain supaya kepala
 		# kekal di atas bumbung (z 50) bila pemain ID 0 di atas bumbung.
 		var cutout := pemain.get_node_or_null("AuroraVisual/CutoutVisual")
@@ -491,6 +492,30 @@ func _kemas_kini(delta: float = 0.0) -> void:
 		_susut_durability(pemain, tangan, delta)
 		if not _durability_ok(pemain, tangan):
 			_mati_lampu()
+
+
+## Kemas z semua entiti dinamik berdaftar ikut lapisan kawasan yang sama:
+## - ID 0 di dalam footprint bumbung -> z di atas bumbung (z 50): z > 50
+##   (pemain 51, cut-out 53, peluru/dron/loot 51, kesan 81).
+## - ID 1 (dalam TheAquaHusk) -> kekal z asal (< 50) supaya di bawah bumbung.
+## - Di luar footprint -> kekal z asal.
+func _kemas_z_lapisan_dinamik() -> void:
+	if not is_inside_tree():
+		return
+	for nod in get_tree().get_nodes_in_group(LapisanRef.GRUP_ENTITI_Z):
+		if nod == null or not is_instance_valid(nod) or not (nod is CanvasItem):
+			continue
+		if (nod as Node).is_queued_for_deletion():
+			continue
+		var c := nod as CanvasItem
+		var pos_e: Vector2 = (c as Node2D).global_position if c is Node2D else Vector2.ZERO
+		var dalam_footprint: bool = (c is Node2D) and di_atas_bumbung(pos_e)
+		var lap_e: int = LapisanRef.id_entiti_dinamik(c)
+		LapisanRef.atur_z(c, dalam_footprint, lap_e)
+		# Visual cut-out pemain (top_level, z mutlak) ikut z root pemain.
+		var cut := (c as Node).get_node_or_null("AuroraVisual/CutoutVisual")
+		if cut != null and cut.has_method("kemas_z_lapisan"):
+			cut.call("kemas_z_lapisan")
 
 
 ## Saiz penutup ikut skrin semasa (kamera/zoom/aspek) + margin, jadi luar

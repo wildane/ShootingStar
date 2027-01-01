@@ -108,6 +108,7 @@ func kemas_z_lapisan() -> void:
 		var pemain: Node = ibu.get_parent()
 		if pemain is Node2D and is_instance_valid(pemain):
 			z_pemain = (pemain as Node2D).z_index
+	# Pemain atas bumbung (z 51) -> cut-out 53; dalam/luar biasa (z 10) -> 12.
 	z_index = maxi(Z_KEPALA, z_pemain + 2)
 
 func _bina_spr() -> void:

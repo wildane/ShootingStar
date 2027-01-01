@@ -10,6 +10,7 @@ extends Node2D
 ## Node ini hidup sendiri: selepas tempohnya habis ia queue_free(), jadi
 ## pemanggil tidak perlu simpan rujukan.
 
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const TEMPOH_LENYAP: float = 0.28
 const TEMPOH_MUNCUL: float = 0.42
 const BILANGAN_PERCIKAN: int = 12    # bilangan percikan setiap ketul kesan
@@ -28,6 +29,11 @@ var _percikan: Array = []
 func _ready() -> void:
 	z_index = 40
 	z_as_relative = false
+	# Kesan teleport dalam footprint bumbung (ID 0) diangkat ke atas bumbung
+	# oleh resolver berpusat; dalam TheAquaHusk (ID 1) kekal di bawah.
+	LapisanRef.z_asal_entiti(self)
+	LapisanRef.daftar_entiti_z(self)
+	LapisanRef.atur_z_pada_posisi(self)
 	_tempoh = TEMPOH_MUNCUL if muncul else TEMPOH_LENYAP
 	_sedia_percikan()
 	queue_redraw()

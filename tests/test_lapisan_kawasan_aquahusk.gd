@@ -25,6 +25,10 @@ const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const GALAXY_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
 const PUTTER_SCENE := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
 const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
+const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
+const DRONE_SCENE := preload("res://scene/WeaponAttachment/Drone/Drone.tscn")
+const ITEM_SCENE := preload("res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn")
+const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
 
 const OFFSET := Vector2(-312.0, -992.0)
 const MASK_LUAR := 154
@@ -604,6 +608,157 @@ func _jalan() -> void:
 			kanvas_mati.queue_free()
 		respawn.queue_free()
 		await _tunggu(30)
+
+	# 7b) Semua entiti dinamik ikut resolver z lapisan yang sama.
+	var bumbung_z := _aqua.get_node("Bumbung") as Sprite2D
+	var pos_roof := OFFSET + Vector2(200.0, 120.0)
+	var pos_dalam := OFFSET + Vector2(300.0, 400.0)
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = pos_roof
+	_aqua.call("_kemas_kini", 0.05)
+	var pos_dalam_ok: bool = bool(_aqua.call("di_atas_bumbung", pos_roof)) \
+		and bool(_aqua.call("di_atas_bumbung", pos_dalam))
+	_semak(pos_dalam_ok, "Z5: kedua-dua titik ujian berada dalam footprint bumbung")
+
+	# Loot/beg atas bumbung (ID 0) dan dalam bilik bawah (ID 1).
+	var beg_atas = BEG_SCRIPT.spawn(self, pos_roof,
+		[{"id": "item_0001", "nama": "Biji Besi", "kuantiti": 1}], 600.0, 0)
+	var beg_dalam = BEG_SCRIPT.spawn(self, pos_dalam,
+		[{"id": "item_0001", "nama": "Biji Besi", "kuantiti": 1}], 600.0, 1)
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(beg_atas != null and beg_atas.z_index > bumbung_z.z_index,
+		"Z6: beg loot atas bumbung ID 0 z %d > bumbung z 50" % (beg_atas.z_index if beg_atas != null else -1))
+	_semak(beg_dalam != null and beg_dalam.z_index < bumbung_z.z_index,
+		"Z7: beg loot dalam ID 1 z %d < bumbung z 50" % (beg_dalam.z_index if beg_dalam != null else -1))
+	# Item jatuh (DropComponent) ikut lapisan pencipta melalui meta yang sama.
+	# DropComponent menanda meta lapisan pencipta lalu mendaftar item dalam grup
+	# EntitiZAquaHusk + atur_z_pada_posisi; ujian tiru langkah yang sama.
+	var item_atas = ITEM_SCENE.instantiate() as Node2D
+	item_atas.set_meta("id_lapisan_kawasan", 0)
+	item_atas.global_position = pos_roof
+	add_child(item_atas)
+	LapisanRef.daftar_entiti_z(item_atas, 0)
+	LapisanRef.atur_z_pada_posisi(item_atas)
+	var item_dalam = ITEM_SCENE.instantiate() as Node2D
+	item_dalam.set_meta("id_lapisan_kawasan", 1)
+	item_dalam.global_position = pos_dalam
+	add_child(item_dalam)
+	LapisanRef.daftar_entiti_z(item_dalam, 1)
+	LapisanRef.atur_z_pada_posisi(item_dalam)
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(item_atas.z_index > bumbung_z.z_index,
+		"Z8: item jatuh atas bumbung ID 0 z %d > bumbung z 50" % item_atas.z_index)
+	_semak(item_dalam.z_index < bumbung_z.z_index,
+		"Z9: item jatuh dalam ID 1 z %d < bumbung z 50" % item_dalam.z_index)
+
+	# Peluru player atas bumbung (ID 0) mesti nampak; peluru player dalam (ID 1) di bawah.
+	var peluru_atas = DRONE_BULLET.instantiate() as Node2D
+	peluru_atas.set_meta("pemain_penembak", _pemain)
+	peluru_atas.set_physics_process(false)
+	add_child(peluru_atas)
+	peluru_atas.global_position = pos_roof
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(peluru_atas.z_index > bumbung_z.z_index,
+		"Z10: peluru player (ID 0) atas bumbung z %d > bumbung z 50" % peluru_atas.z_index)
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = pos_dalam
+	var peluru_dalam = DRONE_BULLET.instantiate() as Node2D
+	peluru_dalam.set_meta("pemain_penembak", _pemain)
+	peluru_dalam.set_physics_process(false)
+	add_child(peluru_dalam)
+	peluru_dalam.global_position = pos_dalam
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(peluru_dalam.z_index < bumbung_z.z_index,
+		"Z11: peluru player (ID 1) dalam z %d < bumbung z 50" % peluru_dalam.z_index)
+
+	# Lendir mob dalam (ID 1) kekal bawah; lendir raider luar (ID 0) di atas bumbung.
+	var lendir_dalam := LENDIR_SCENE.instantiate() as Node2D
+	lendir_dalam.set_process(false)
+	lendir_dalam.set_physics_process(false)
+	add_child(lendir_dalam)
+	lendir_dalam.global_position = pos_dalam
+	var lendir_luar := LENDIR_SCENE.instantiate() as Node2D
+	lendir_luar.set("id_lapisan_penembak", 0)
+	lendir_luar.set_process(false)
+	lendir_luar.set_physics_process(false)
+	add_child(lendir_luar)
+	lendir_luar.global_position = pos_roof
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(lendir_dalam.z_index < bumbung_z.z_index,
+		"Z12: lendir mob dalam (ID 1) z %d < bumbung z 50" % lendir_dalam.z_index)
+	_semak(lendir_luar.z_index > bumbung_z.z_index,
+		"Z13: lendir raider luar (ID 0) atas bumbung z %d > bumbung z 50" % lendir_luar.z_index)
+
+	# Dron ikut lapisan pemain sasaran (target_player).
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = pos_roof
+	var dron := DRONE_SCENE.instantiate() as Node2D
+	dron.set("target_player", _pemain)
+	dron.set_process(false)
+	dron.set_physics_process(false)
+	add_child(dron)
+	dron.global_position = pos_roof
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(dron.z_index > bumbung_z.z_index,
+		"Z14: dron pemain atas bumbung (ID 0) z %d > bumbung z 50" % dron.z_index)
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = pos_dalam
+	dron.global_position = pos_dalam
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(dron.z_index < bumbung_z.z_index,
+		"Z15: dron pemain dalam (ID 1) z %d < bumbung z 50" % dron.z_index)
+
+	# Proksi pemain MP / bot (astro2 tanpa group Player) ikut peraturan sama.
+	var proksi := ASTRO_SCENE.instantiate() as CharacterBody2D
+	proksi.set_meta("local", false)
+	add_child(proksi)
+	if proksi.is_in_group("Player"):
+		proksi.remove_from_group("Player")
+	proksi.set_physics_process(false)
+	proksi.set("id_lapisan_kawasan", 0)
+	proksi.global_position = pos_roof
+	var vis_proksi := EquipAuroraRef.pastikan_visual(proksi) as Node2D
+	var cut_proksi := vis_proksi.get_node_or_null("CutoutVisual") as Node2D if vis_proksi != null else null
+	_aqua.call("_kemas_kini", 0.05)
+	if vis_proksi != null:
+		vis_proksi.call("_kemas_kini_badan")
+	_semak(proksi.z_index > bumbung_z.z_index and cut_proksi != null \
+			and cut_proksi.z_index > bumbung_z.z_index,
+		"Z16: proksi MP/bot ID 0 atas bumbung z %d, cut-out z %d > bumbung z 50" \
+			% [proksi.z_index, cut_proksi.z_index if cut_proksi != null else -1])
+	proksi.set("id_lapisan_kawasan", 1)
+	proksi.global_position = pos_dalam
+	_aqua.call("_kemas_kini", 0.05)
+	if vis_proksi != null:
+		vis_proksi.call("_kemas_kini_badan")
+	_semak(proksi.z_index < bumbung_z.z_index and cut_proksi != null \
+			and cut_proksi.z_index < bumbung_z.z_index,
+		"Z17: proksi MP/bot ID 1 dalam z %d, cut-out z %d < bumbung z 50" \
+			% [proksi.z_index, cut_proksi.z_index if cut_proksi != null else -1])
+
+	# Kesan teleport dalam footprint ikut lapisan; UI/HUD tidak disentuh.
+	var kesan_atas = KESAN_TELEPORT.new()
+	kesan_atas.set_process(false)
+	add_child(kesan_atas)
+	kesan_atas.global_position = pos_roof
+	var kesan_dalam = KESAN_TELEPORT.new()
+	kesan_dalam.set_meta("id_lapisan_kawasan", 1)
+	kesan_dalam.set_process(false)
+	add_child(kesan_dalam)
+	kesan_dalam.global_position = pos_dalam
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(kesan_atas.z_index > bumbung_z.z_index,
+		"Z18: kesan teleport ID 0 atas bumbung z %d > bumbung z 50" % kesan_atas.z_index)
+	_semak(kesan_dalam.z_index < bumbung_z.z_index,
+		"Z19: kesan teleport ID 1 dalam z %d < bumbung z 50" % kesan_dalam.z_index)
+
+	for n in [beg_atas, beg_dalam, item_atas, item_dalam, peluru_atas, peluru_dalam,
+			lendir_dalam, lendir_luar, dron, proksi, kesan_atas, kesan_dalam]:
+		if n != null and is_instance_valid(n):
+			n.queue_free()
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = pos_roof
+	await _tunggu(40)
 
 	# 8) Server MP sahkan permintaan tukar lapisan di trigger sahaja.
 	await _uji_server()

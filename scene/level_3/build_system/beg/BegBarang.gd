@@ -6,6 +6,7 @@ const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const ItemDibuangRef := preload("res://scene/Item/ItemDibuang.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const IkonInteraksiRef := preload("res://scene/ui/IkonInteraksi.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 ## Beg barang yang jatuh bila pemain, perabot atau kapal musnah.
 ## Satu struktur simpanan yang sama dengan kapal/storage: setiap entri
@@ -62,6 +63,10 @@ var _ui_terbuka: bool = false
 func _ready() -> void:
 	add_to_group("BegBarang")
 	z_index = 4
+	# Beg ikut resolver z lapisan TheAquaHusk: ID 0 di atas bumbung -> 51,
+	# ID 1 dalam -> 4 (bawah bumbung z 50).
+	LapisanRef.daftar_entiti_z(self)
+	LapisanRef.z_asal_entiti(self)
 	_sprite = Sprite2D.new()
 	_sprite.name = "SpriteBeg"
 	_sprite.texture = TEKSTUR_BEG
@@ -624,11 +629,15 @@ func pakai_state_beg_server(d: Dictionary) -> void:
 	var id_srv := int(d.get("id", 0))
 	if id_srv > 0:
 		set_meta("id_server", id_srv)
+	if d.has("id_lapisan"):
+		set_meta(LapisanRef.META_ID_LAPISAN, maxi(0, int(d.get("id_lapisan", 0))))
 	if d.has("x") or d.has("y"):
 		global_position = Vector2(float(d.get("x", global_position.x)), float(d.get("y", global_position.y)))
 	simpanan = normalisasi_senarai(d.get("simpanan", []), false)
 	if d.has("baki"):
 		_baki_despawn = clampf(float(d.get("baki", MASA_DESPAWN)), 0.0, MASA_DESPAWN)
+	if is_inside_tree():
+		LapisanRef.atur_z_pada_posisi(self)
 	simpanan_dikemaskini.emit()
 	_segarkan_panel_jika_buka()
 
@@ -639,10 +648,14 @@ func ke_data() -> Dictionary:
 		"pos_y": global_position.y,
 		"baki_despawn": _baki_despawn,
 		"simpanan": senarai_untuk_data(simpanan),
+		"id_lapisan": LapisanRef.id_entiti_dinamik(self),
 	}
 
 ## Cipta beg dalam dunia. Pulangkan null bila tiada barang.
-static func spawn(ibu: Node, pos: Vector2, barang: Array, masa_baki: float = MASA_DESPAWN) -> BegBarang:
+## `id_lapisan`: ID lapisan kawasan pencipta (0 luar/atas bumbung, 1 dalam
+## TheAquaHusk). Lalai -1: tiada tag; resolver tentukan dari posisi.
+static func spawn(ibu: Node, pos: Vector2, barang: Array, masa_baki: float = MASA_DESPAWN,
+		id_lapisan: int = -1) -> BegBarang:
 	# Kekalkan stack split berasingan (contoh simpan/muat beg Split Half).
 	var bersih := normalisasi_senarai(barang, false)
 	if bersih.is_empty() or ibu == null:
@@ -655,14 +668,17 @@ static func spawn(ibu: Node, pos: Vector2, barang: Array, masa_baki: float = MAS
 	beg.name = "BegBarang"
 	beg.simpanan = bersih
 	beg._baki_despawn = clampf(masa_baki, 0.0, MASA_DESPAWN)
+	if id_lapisan >= 0:
+		beg.set_meta(LapisanRef.META_ID_LAPISAN, maxi(0, id_lapisan))
 	induk.add_child(beg)
 	beg.global_position = pos
+	LapisanRef.atur_z_pada_posisi(beg)
 	return beg
 
 ## Cipta beg baharu atau gabungkan ke beg terdekat (Part 13: Drop/Drop All).
 ## Drop berulang di posisi yang sama masuk ke beg yang sama.
 static func spawn_atau_gabung(ibu: Node, pos: Vector2, barang: Array,
-		radius: float = JARAK_GABUNG) -> BegBarang:
+		radius: float = JARAK_GABUNG, id_lapisan: int = -1) -> BegBarang:
 	var bersih := normalisasi_senarai(barang, false)
 	if bersih.is_empty() or ibu == null:
 		return null
@@ -680,10 +696,12 @@ static func spawn_atau_gabung(ibu: Node, pos: Vector2, barang: Array,
 				jarak_terdekat = jarak
 				terdekat = nod as BegBarang
 	if terdekat != null:
+		if id_lapisan >= 0 and not terdekat.has_meta(LapisanRef.META_ID_LAPISAN):
+			terdekat.set_meta(LapisanRef.META_ID_LAPISAN, maxi(0, id_lapisan))
 		for e in bersih:
 			terdekat.tambah_simpanan(e, int(e.get("kuantiti", 1)))
 		return terdekat
-	return spawn(ibu, pos, bersih)
+	return spawn(ibu, pos, bersih, MASA_DESPAWN, id_lapisan)
 
 ## Jejari badan kapal daripada CollisionShape2D bulatan (lalai 16 px).
 static func jejari_kapal(kapal: Node) -> float:
@@ -788,11 +806,12 @@ static func spawn_dari_nod(nod: Node, pos: Vector2) -> BegBarang:
 	if normalisasi_senarai(barang).is_empty():
 		return null
 	var ibu: Node = nod.get_tree().current_scene if nod.is_inside_tree() and nod.get_tree().current_scene != null else nod.get_parent()
-	return spawn(ibu, pos, barang)
+	return spawn(ibu, pos, barang, MASA_DESPAWN, LapisanRef.id_pencipta_entiti(nod))
 
 ## Cipta beg daripada data simpanan SP.
 static func dari_data(ibu: Node, data: Dictionary) -> BegBarang:
 	if typeof(data) != TYPE_DICTIONARY:
 		return null
 	return spawn(ibu, Vector2(float(data.get("pos_x", 0.0)), float(data.get("pos_y", 0.0))),
-		data.get("simpanan", []), float(data.get("baki_despawn", MASA_DESPAWN)))
+		data.get("simpanan", []), float(data.get("baki_despawn", MASA_DESPAWN)),
+		int(data.get("id_lapisan", -1)))

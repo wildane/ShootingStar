@@ -2,6 +2,7 @@ extends Node2D
 
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 @export var rotation_speed: float = 3.0    # Kelajuan dron pusing keliling player
 @export var orbit_radius: float = 20.0     # Jarak rapat dron dengan Player
@@ -39,6 +40,9 @@ func _ready():
 	add_to_group("Drone")
 	if target_player == null:
 		target_player = get_tree().get_first_node_in_group("Player")
+	# Z dron ikut lapisan pemain sasaran (ID 0 atas bumbung -> z > 50).
+	LapisanRef.daftar_entiti_z(self)
+	LapisanRef.atur_z_pada_posisi(self)
 
 func _physics_process(delta):
 	if not is_instance_valid(target_player):
@@ -225,12 +229,16 @@ func _lepas_peluru(sasaran: Node2D) -> bool:
 		})
 	else:
 		var bullet = bullet_scene.instantiate()
+		# Meta penembak mesti wujud sebelum add_child supaya _ready peluru
+		# mengambil lapisan kawasan penembak dengan betul.
+		bullet.set_meta("dari_drone", true)
+		bullet.set_meta("pemain_penembak", target_player)
+		if bullet is Node and target_player != null and is_instance_valid(target_player):
+			(bullet as Node).set_meta("id_lapisan_kawasan", LapisanRef.id_dari_nod(target_player))
 		get_tree().current_scene.add_child(bullet)
 		var sm_skill = get_node_or_null("/root/SkillManager")
 		if sm_skill != null and "damage" in bullet:
 			bullet.damage = float(bullet.damage) * float(sm_skill.call("darab", "drone_damage"))
-		bullet.set_meta("dari_drone", true)
-		bullet.set_meta("pemain_penembak", target_player)
 		bullet.global_position = global_position
 		# Hala peluru terus ke musuh supaya tembakan tepat walaupun dron
 		# masih berpusing/bergerak ke posisi orbit terdekat.
