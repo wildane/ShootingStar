@@ -1,9 +1,12 @@
 extends Area2D
 
 ## Pintu masuk bawah tengah TheAquaHusk: jalan masuk kedua ke lantai bawah.
-## Pemain ID 0 yang berjalan masuk ke mulut pintu (gerak ke atas) bertukar ke
-## ID 1; pemain ID 1 yang berjalan keluar (gerak ke bawah) kembali ke ID 0.
-## Collision layer dinding dalam player dikemas kini ikut ID.
+## Trigger berada di celah bukaan pintu bawah (tengah x~267, celah dinding
+## x~230..304), bukan di atas kaki dinding/bumbung. Pemain ID 0 yang berjalan
+## masuk ke mulut pintu (gerak ke atas) bertukar ke ID 1; pemain ID 1 yang
+## berjalan keluar (gerak ke bawah) kembali ke ID 0. Pemain yang melintas di
+## atas bumbung di luar celah pintu kekal ID 0. Collision layer dinding dalam
+## player dikemas kini ikut ID.
 
 const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")

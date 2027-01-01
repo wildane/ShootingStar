@@ -353,6 +353,83 @@ func _jalan() -> void:
 	pintu.call("_process", 0.016)
 	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
 		"P2: keluar pintu bawah (gerak bawah) -> ID 0")
+	# 6b) Trigger pintu mesti berada di celah bukaan sebenar pintu bawah,
+	# bukan di atas kaki dinding/bumbung. Naik dari luar ke bumbung di luar
+	# celah pintu kekal ID 0; masuk ikut celah pintu tukar ID 1.
+	_semak(pintu.global_position.distance_to(OFFSET + Vector2(267.0, 872.0)) <= 1.0 \
+			and bool(pintu.call("dalam_jidar", OFFSET + Vector2(267.0, 872.0))) \
+			and not bool(pintu.call("dalam_jidar", OFFSET + Vector2(332.0, 872.0))),
+		"P3: trigger pintu di celah bukaan pintu bawah (267,872), bukan (332,872)")
+	_semak(not _kena_badan(badan_dinding, OFFSET + Vector2(267.0, 872.0), 32),
+		"P4: celah pintu bawah bebas daripada dinding dalam untuk ID 1")
+	_pemain.reset_lapisan_kawasan()
+	var kekal_luar: bool = true
+	for y in [930.0, 910.0, 890.0, 872.0, 850.0, 820.0, 780.0]:
+		_pemain.global_position = OFFSET + Vector2(332.0, y)
+		_pemain.velocity = Vector2(0.0, -30.0)
+		pintu.set("_kunci", 0.0)
+		pintu.call("_process", 0.016)
+		if int(_pemain.get("id_lapisan_kawasan")) != 0:
+			kekal_luar = false
+	_semak(kekal_luar,
+		"P5: naik dari luar merentas kawasan bekas trigger pintu ke bumbung kekal ID 0")
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = OFFSET + Vector2(267.0, 930.0)
+	_pemain.velocity = Vector2(0.0, -30.0)
+	pintu.set("_kunci", 0.0)
+	pintu.call("_process", 0.016)
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0,
+		"P6: di luar pintu bawah (y 930) belum tukar ID")
+	_pemain.global_position = OFFSET + Vector2(267.0, 886.0)
+	_pemain.velocity = Vector2(0.0, -30.0)
+	pintu.set("_kunci", 0.0)
+	pintu.call("_process", 0.016)
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 1 and _pemain.collision_mask == MASK_DALAM,
+		"P7: masuk ikut celah pintu bawah dari luar (gerak atas) -> ID 1")
+
+	# 6c) Prompt tangga kelihatan ikut lapisan dan boleh disentuh pada teks.
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = tangga_bumbung.global_position
+	_pemain.velocity = Vector2.ZERO
+	tangga_bumbung.set("_kunci", 0.0)
+	tangga_bumbung.call("_process", 0.016)
+	var petua_turun := tangga_bumbung.get_node_or_null("Petua") as Label
+	_semak(label_turun.visible and petua_turun != null and petua_turun.visible,
+		"T10: prompt Go down + petua F / Tap kelihatan untuk pemain ID 0 di tangga bumbung")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	tangga_bumbung.set("_kunci", 0.0)
+	tangga_bumbung.call("_process", 0.016)
+	_semak(not label_turun.visible and petua_turun != null and not petua_turun.visible,
+		"T11: prompt tangga bumbung tersorok untuk pemain ID 1 (lapisan lain)")
+	_pemain.global_position = tangga_bawah.global_position
+	tangga_bawah.call("_process", 0.016)
+	_semak(label_naik.visible,
+		"T12: prompt Go up kelihatan untuk pemain ID 1 di tangga bawah")
+	# Tap pada teks prompt "Go down" mesti mula transisi turun.
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = tangga_bumbung.global_position
+	_pemain.velocity = Vector2.ZERO
+	tangga_bumbung.set("_kunci", 0.0)
+	tangga_bumbung.call("_process", 0.016)
+	var giliran_tap := int(tangga_bumbung.get("_giliran"))
+	var titik_prompt: Vector2 = tangga_bumbung.global_position + Vector2(0.0, -26.0)
+	var sentuh := InputEventScreenTouch.new()
+	sentuh.index = 0
+	sentuh.pressed = true
+	sentuh.position = tangga_bumbung.get_canvas_transform() * titik_prompt
+	tangga_bumbung.call("_input", sentuh)
+	await get_tree().process_frame
+	_semak(bool(_pemain.get_meta("sedang_transisi", false)) \
+			and int(_pemain.get("id_lapisan_kawasan")) == 0,
+		"T13: tap pada teks prompt Go down mula transisi turun")
+	var tap_selesai: bool = await _tunggu_syarat(2500, func():
+		return not bool(_pemain.get_meta("sedang_transisi", false)) \
+			and int(_pemain.get("id_lapisan_kawasan")) == 1)
+	_pemain.set_physics_process(false)
+	_semak(tap_selesai and int(tangga_bumbung.get("_giliran")) == giliran_tap + 1,
+		"T14: tap prompt selesai -> ID 1 di TitikTurun")
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
 
 	# 7) Reset bila respawn/pulih.
 	_pemain.tetapkan_id_lapisan_kawasan(1)

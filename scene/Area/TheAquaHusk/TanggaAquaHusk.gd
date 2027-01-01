@@ -21,8 +21,16 @@ const MASA_FADE: float = 0.2
 const JARAK_MULUT: float = 12.0
 const KUNCI_ULANG: float = 0.35
 
+## Kawasan tap/klik mesra sentuh: meliputi sprite tangga dan teks prompt
+## (termasuk petua "F / Tap") supaya teks yang dilihat boleh terus disentuh.
+const KLIK_KIRI: float = -42.0
+const KLIK_ATAS: float = -48.0
+const KLIK_KANAN: float = 42.0
+const KLIK_BAWAH: float = 32.0
+
 var _pemain_dekat: Node2D = null
 var _label: Label = null
+var _petua: Label = null
 var _sprite: Sprite2D = null
 var _kunci: float = 0.0
 var _sedang_animasi: bool = false
@@ -79,6 +87,21 @@ func _bina_label() -> void:
 	_label.visible = false
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_label)
+	_petua = Label.new()
+	_petua.name = "Petua"
+	_petua.text = "F / Tap"
+	_petua.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_petua.add_theme_font_size_override("font_size", 9)
+	_petua.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0, 1.0))
+	_petua.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	_petua.add_theme_constant_override("outline_size", 3)
+	_petua.position = Vector2(-40.0, -19.0)
+	_petua.custom_minimum_size = Vector2(80.0, 12.0)
+	_petua.size = Vector2(80.0, 12.0)
+	_petua.z_index = 61
+	_petua.visible = false
+	_petua.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_petua)
 
 
 func _pemain_tempatan() -> Node2D:
@@ -88,6 +111,12 @@ func _pemain_tempatan() -> Node2D:
 func dalam_jidar(pos_dunia: Vector2) -> bool:
 	var r: Rect2 = Rect2(global_position - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
 	return r.has_point(pos_dunia)
+
+
+## Benar bila titik dunia kena kawasan tap tangga (sprite + teks prompt).
+func dalam_jidar_klik(pos_dunia: Vector2) -> bool:
+	var kiri_atas: Vector2 = global_position + Vector2(KLIK_KIRI, KLIK_ATAS)
+	return Rect2(kiri_atas, Vector2(KLIK_KANAN - KLIK_KIRI, KLIK_BAWAH - KLIK_ATAS)).has_point(pos_dunia)
 
 
 func _boleh_interaksi(pemain: Node2D) -> bool:
@@ -105,8 +134,11 @@ func _process(delta: float) -> void:
 		_kunci = maxf(_kunci - delta, 0.0)
 	var pemain := _pemain_tempatan()
 	_pemain_dekat = pemain if _boleh_interaksi(pemain) else null
+	var tunjuk: bool = _pemain_dekat != null and not _sedang_animasi
 	if _label != null and is_instance_valid(_label):
-		_label.visible = _pemain_dekat != null and not _sedang_animasi
+		_label.visible = tunjuk
+	if _petua != null and is_instance_valid(_petua):
+		_petua.visible = tunjuk
 
 
 func _input(event: InputEvent) -> void:
@@ -130,7 +162,7 @@ func _input(event: InputEvent) -> void:
 	if kawalan != null and kawalan.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		return
 	var dunia: Vector2 = get_canvas_transform().affine_inverse() * pos_klik
-	if not dalam_jidar(dunia):
+	if not dalam_jidar_klik(dunia):
 		return
 	get_viewport().set_input_as_handled()
 	minta_interaksi(pemain)
