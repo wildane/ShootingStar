@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 
 # ==========================================================
@@ -60,7 +61,7 @@ const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 
 @export_group("Penglihatan (Mata)")
 # Layer yang menyekat penglihatan (2 = wall). Player di sebalik layer ini tidak nampak.
-@export_flags_2d_physics var layer_penghalang_penglihatan: int = 2
+@export_flags_2d_physics var layer_penghalang_penglihatan: int = 34
 @export var masa_hilang_pandangan: float = 0.5
 
 @export_group("Visual")
@@ -107,7 +108,8 @@ var _penghalang: StaticBody2D = null
 
 ## Permukaan pejal untuk rayapan: wall/bangunan/The Gate (2) dan batu (8).
 ## Badan pemain (1) dan kapal tidak dianggap dinding; kapal dikecualikan RID.
-const MASK_PERMUKAAN_DINDING: int = 2 | 8
+## Dinding/bangunan (2), batu/alam (8) dan dinding dalam kawasan (32).
+const MASK_PERMUKAAN_DINDING: int = 2 | 8 | 32
 ## Tekanan kecil ke arah dinding supaya husk tidak terlepas atau terapung.
 const TEKAN_LEKAT_DINDING: float = 3.0
 ## Radius sudut untuk ujian permukaan dekat / carian dinding jauh.
@@ -143,6 +145,11 @@ var lendir_fasa: float = 0.0
 var kilat: float = 0.0
 
 @onready var sprite: Sprite2D = $Sprite2D
+
+func _enter_tree() -> void:
+	# Semua mob TheAquaHusk dianggap lapisan kawasan ID 1.
+	if LapisanRef.dalam_kawasan_aqua(self):
+		add_to_group(LapisanRef.GRUP_MOB_AQUA)
 
 func _ready() -> void:
 	jenis = jenis_asal
@@ -696,7 +703,7 @@ func _buat_query_dinding(pos: Vector2) -> PhysicsShapeQueryParameters2D:
 	var query := PhysicsShapeQueryParameters2D.new()
 	query.shape = bentuk
 	query.transform = Transform2D(0.0, pos)
-	query.collision_mask = 2  # Layer dinding
+	query.collision_mask = 2 | 32  # Layer dinding
 	var kecuali: Array[RID] = [get_rid()]
 	kecuali.append_array(_rid_kapal())
 	query.exclude = kecuali
@@ -756,6 +763,8 @@ func _tembak_lendir(player: Node2D) -> void:
 	lendir_fasa = 1.0
 
 	get_tree().current_scene.add_child(lendir)
+	if "id_lapisan_penembak" in lendir:
+		lendir.set("id_lapisan_penembak", LapisanRef.id_dari_nod(self))
 	if lendir is Node2D:
 		lendir.global_position = posisi_muncul
 	if lendir.has_method("tembak"):

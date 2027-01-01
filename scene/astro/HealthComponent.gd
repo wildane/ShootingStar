@@ -376,6 +376,9 @@ func _papar_kesan_perisai() -> void:
 func take_damage(amount: float, dari_mob: bool = false) -> void:
 	if is_dead or _dalam_state_mati: return
 	if kebal: return
+	# Semasa transisi tangga/lapisan pemain tidak boleh dicederakan mob.
+	if is_instance_valid(player) and bool(player.get_meta("sedang_transisi", false)):
+		return
 	# Multiplayer: HP rasmi di server. Minta server kurangkan HP.
 	if rangkaian:
 		_minta_vital({"aksi": "kerosakan", "jumlah": float(amount)})

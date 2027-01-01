@@ -1,6 +1,7 @@
 extends Area2D
 
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 @export var speed: float = 600.0  
 @export var damage: float = 10.0  
@@ -17,6 +18,16 @@ func _ready():
 	body_entered.connect(_on_body_entered)
 	area_entered.connect(_on_body_entered)
 	top_level = true
+	# Peluru pemain dalam TheAquaHusk (ID 1) terhenti pada dinding dalam
+	# (layer kawasan 32). Peluru pemain bumbung (ID 0) tidak berinteraksi
+	# dengan dinding dalam; kerosakan ikut semakan ID lapisan di bawah.
+	var penembak: Variant = null
+	if has_meta("pemain_penembak"):
+		penembak = get_meta("pemain_penembak")
+	if penembak == null:
+		penembak = SuluhanRef.pemain_tempatan_dari(self)
+	if penembak != null and LapisanRef.id_pemain(penembak as Node) == LapisanRef.ID_AQUA:
+		collision_mask |= LapisanRef.bit_untuk_id(LapisanRef.ID_AQUA)
 	
 	var visual = get_node_or_null("Sprite2D")
 	if visual: visual.position = Vector2.ZERO
@@ -51,11 +62,17 @@ func _on_body_entered(object):
 		return
 
 	if actual_enemy.is_in_group("enemy"):
-		# Dalam kawasan gelap TheAquaHusk, mob hanya boleh kena bila berada
-		# dalam suluhan Flashlight. Jika tidak, peluru miss (tiada kerosakan).
-		var pemain_tembak = get_meta("pemain_penembak", null)
+		# Peluru hanya mencederakan sasaran dengan ID lapisan kawasan yang sama.
+		# Peluru pemain bumbung (ID 0) tidak menembus bumbung ke mob dalam (ID 1).
+		var pemain_tembak: Variant = null
+		if has_meta("pemain_penembak"):
+			pemain_tembak = get_meta("pemain_penembak")
 		if pemain_tembak == null or not is_instance_valid(pemain_tembak):
 			pemain_tembak = SuluhanRef.pemain_tempatan_dari(self)
+		if pemain_tembak != null and not LapisanRef.sama_lapisan(pemain_tembak, actual_enemy):
+			return
+		# Dalam kawasan gelap TheAquaHusk, mob hanya boleh kena bila berada
+		# dalam suluhan Flashlight. Jika tidak, peluru miss (tiada kerosakan).
 		if pemain_tembak != null and pemain_tembak is Node2D:
 			var tangan_gun: String = str(get_meta("tangan_gun", ""))
 			if not SuluhanRef.tembakan_boleh_mengenai(pemain_tembak as Node2D, actual_enemy as Node2D, tangan_gun):

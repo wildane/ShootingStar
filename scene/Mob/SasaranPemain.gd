@@ -1,6 +1,8 @@
 class_name SasaranPemain
 extends RefCounted
 
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
+
 ## Pembantu carian sasaran untuk musuh.
 ## Nod pemain tidak dibuang dari scene selepas mati: ia hanya dimatikan dan
 ## menunggu butang respawn. Jadi pemain yang sudah mati mesti diabaikan,
@@ -42,6 +44,9 @@ static func pemain_pertama(pokok: SceneTree) -> Node2D:
 static func hidup(nod: Node) -> bool:
 	if not is_instance_valid(nod):
 		return false
+	# Semasa transisi tangga/lapisan pemain tidak boleh disasarkan.
+	if bool(nod.get_meta("sedang_transisi", false)):
+		return false
 	var hc: Node = nod.get_node_or_null("HealthComponent")
 	if hc != null and ("is_dead" in hc) and bool(hc.is_dead):
 		return false
@@ -69,6 +74,8 @@ static func cari(pokok: SceneTree, dari: Node2D = null) -> Node2D:
 	for kapal in _kumpulan(pokok, "Spaceship"):
 		if kapal is Node2D and is_instance_valid(kapal) \
 				and kapal.has_method("dipandu") and bool(kapal.call("dipandu")):
+			if not LapisanRef.sama_lapisan(dari, kapal):
+				continue
 			var dk: float = dari.global_position.distance_to((kapal as Node2D).global_position)
 			if dk < jarak_terdekat:
 				jarak_terdekat = dk
@@ -77,6 +84,9 @@ static func cari(pokok: SceneTree, dari: Node2D = null) -> Node2D:
 		return terdekat
 	for p in _kumpulan(pokok, "Player"):
 		if not (p is Node2D) or not hidup(p) or p.is_queued_for_deletion():
+			continue
+		# Mob hanya sasarkan pemain dengan ID lapisan kawasan yang sama.
+		if not LapisanRef.sama_lapisan(dari, p):
 			continue
 		var d: float = dari.global_position.distance_to((p as Node2D).global_position)
 		if d < jarak_terdekat:

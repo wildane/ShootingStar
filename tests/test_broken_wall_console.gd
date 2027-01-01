@@ -331,7 +331,7 @@ func _jalan() -> void:
 	var badan0 := k0.get_node_or_null("BadanPejal") as StaticBody2D
 	var cs_badan0 := badan0.get_node_or_null("CollisionShape2D") as CollisionShape2D if badan0 != null else null
 	var segi_badan0 := cs_badan0.shape as RectangleShape2D if cs_badan0 != null else null
-	_semak(badan0 != null and badan0.collision_layer == 2 and badan0.collision_mask == 65665 \
+	_semak(badan0 != null and badan0.collision_layer == 32 and badan0.collision_mask == 65665 \
 			and badan0.position.is_equal_approx(Vector2(0.0, -3.0)) \
 			and segi_badan0 != null and segi_badan0.size.is_equal_approx(Vector2(16.0, 6.0)) \
 			and is_equal_approx(float(k0.get("jarak_harvest")), 8.0),

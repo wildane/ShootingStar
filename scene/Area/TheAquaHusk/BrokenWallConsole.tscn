@@ -40,7 +40,7 @@ jumlah_roll_drop = 1
 
 [node name="BadanPejal" type="StaticBody2D" parent="."]
 position = Vector2(0, -3)
-collision_layer = 2
+collision_layer = 32
 collision_mask = 65665
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="BadanPejal"]

@@ -9,12 +9,21 @@
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/PanduanKawasanAquaHusk.gd" id="8_panduan"]
 [ext_resource type="PackedScene" path="res://scene/Area/TheAquaHusk/BrokenWallConsole.tscn" id="9_konsol"]
 [ext_resource type="Script" path="res://scene/Area/TheAquaHusk/BrokenWallConsoleSpawner.gd" id="10_konsol_spawner"]
+[ext_resource type="Script" path="res://scene/Area/TheAquaHusk/LapisanKawasan.gd" id="11_lapisan"]
+[ext_resource type="Script" path="res://scene/Area/TheAquaHusk/TanggaAquaHusk.gd" id="12_tangga"]
+[ext_resource type="Script" path="res://scene/Area/TheAquaHusk/PintuLapisanAquaHusk.gd" id="13_pintu"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_penuh"]
 size = Vector2(810, 1440)
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_gelap"]
 size = Vector2(648, 1086)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_tangga"]
+size = Vector2(44, 44)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_pintu"]
+size = Vector2(52, 44)
 
 [node name="TheAquaHusk" type="Node2D" unique_id=369141896]
 script = ExtResource("7_gelap")
@@ -63,9 +72,66 @@ z_index = 300
 script = ExtResource("8_panduan")
 metadata/_edit_lock_ = true
 
+[node name="LapisanKawasan" type="Node2D" parent="."]
+script = ExtResource("11_lapisan")
+id_kawasan = 1
+layer_collision = 6
+
 [node name="StaticBody2D2" type="StaticBody2D" parent="." unique_id=984274256]
-collision_layer = 2
+collision_layer = 32
 collision_mask = 65665
+
+[node name="TitikNaik" type="Marker2D" parent="."]
+position = Vector2(336, 120)
+
+[node name="TitikTurun" type="Marker2D" parent="."]
+position = Vector2(276, 190)
+
+[node name="TanggaBumbung" type="Area2D" parent="."]
+position = Vector2(300, 120)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+input_pickable = false
+script = ExtResource("12_tangga")
+aksi = "turun"
+id_semasa = 0
+id_tujuan = 1
+teks = "Go down"
+titik_sasaran = NodePath("../TitikTurun")
+
+[node name="Bentuk" type="CollisionShape2D" parent="TanggaBumbung"]
+shape = SubResource("RectangleShape2D_tangga")
+
+[node name="TanggaBawah" type="Area2D" parent="."]
+position = Vector2(276, 190)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+input_pickable = false
+script = ExtResource("12_tangga")
+aksi = "naik"
+id_semasa = 1
+id_tujuan = 0
+teks = "Go up"
+titik_sasaran = NodePath("../TitikNaik")
+
+[node name="Bentuk" type="CollisionShape2D" parent="TanggaBawah"]
+shape = SubResource("RectangleShape2D_tangga")
+
+[node name="PintuBawah" type="Area2D" parent="."]
+position = Vector2(332, 872)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+input_pickable = false
+script = ExtResource("13_pintu")
+
+[node name="Bentuk" type="CollisionShape2D" parent="PintuBawah"]
+shape = SubResource("RectangleShape2D_pintu")
 
 [node name="BrokenWallConsoleSpawner1" type="Node2D" parent="." groups=["BrokenWallConsoleSpawner"]]
 script = ExtResource("10_konsol_spawner")

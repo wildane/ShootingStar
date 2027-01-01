@@ -1009,6 +1009,7 @@ func _kapal_naik(id: int, data: Dictionary) -> void:
 	k["rv"] = 0.0
 	_klien[id]["dalam_kapal"] = true
 	_klien[id]["kapal_id"] = kid
+	_klien[id]["id_lapisan_kawasan"] = 0
 	_klien[id]["pos"] = pos_kapal
 	_klien[id]["pos_dihantar"] = true
 	# Kapal kecil: bila pemain naik, senjata kapal (rail gun) sentiasa OFF.

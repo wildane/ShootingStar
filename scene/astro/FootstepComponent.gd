@@ -6,6 +6,7 @@ extends Node
 ## (asteroid, pulau semut dan tanah lain).
 
 const KetukanDuniaRef := preload("res://scene/ui/KetukanDunia.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 const JENIS_BESI: String = "besi"
 const JENIS_PASIR: String = "pasir"
@@ -43,7 +44,7 @@ func _process(_delta: float) -> void:
 		Sfx.henti_langkah()
 		return
 	var nisbah: float = clampf(kelajuan / max_speed, NISBAH_MIN, NISBAH_MAKS)
-	var jenis: String = JENIS_BESI if _atas_lantai_besi(pemain) else JENIS_PASIR
+	var jenis: String = JENIS_BESI if (_atas_lantai_besi(pemain) or _atas_bumbung_aqua(pemain)) else JENIS_PASIR
 	Sfx.mula_langkah(jenis, nisbah)
 
 func _perlu_henti(pemain: Node) -> bool:
@@ -78,6 +79,19 @@ func _max_speed_base(pemain: Node) -> float:
 	if typeof(nilai) != TYPE_FLOAT and typeof(nilai) != TYPE_INT:
 		return 50.0
 	return float(nilai)
+
+## Atas bumbung TheAquaHusk (pemain ID 0 dalam kawasan bumbung) main bunyi
+## tapak kaki metal macam lantai besi base. Asteroid/Ant Island kekal pasir.
+func _atas_bumbung_aqua(pemain: Node2D) -> bool:
+	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
+		return false
+	if LapisanRef.id_pemain(pemain) != LapisanRef.ID_LUAR:
+		return false
+	for nod in pemain.get_tree().get_nodes_in_group("KegelapanAquaHusk"):
+		if nod != null and is_instance_valid(nod) and nod.has_method("di_atas_bumbung"):
+			if bool(nod.call("di_atas_bumbung", pemain.global_position)):
+				return true
+	return false
 
 func _atas_lantai_besi(pemain: Node2D) -> bool:
 	var grid := _dapat_build_grid(pemain)

@@ -96,6 +96,8 @@ func _buat_pemain(pos: Vector2) -> Node2D:
 	var p := ASTRO_SCENE.instantiate() as Node2D
 	p.set_meta("local", true)
 	add_child(p)
+	# Pemain dalam kawasan gelap TheAquaHusk guna ID lapisan 1.
+	p.set("id_lapisan_kawasan", 1)
 	p.global_position = pos
 	p.rotation = 0.0
 	var sm = p.get_node_or_null("StateMachine")
@@ -126,6 +128,9 @@ func _buat_mob(pos: Vector2, hp: int = 10, dgn_penghalang: bool = false) -> MobU
 	var m := MobUji.new()
 	m.hp = hp
 	m.max_hp = hp
+	# Mob dalam petak kawasan gelap dianggap mob TheAquaHusk (ID lapisan 1).
+	if _kaw != null and is_instance_valid(_kaw) and bool(_kaw.call("dalam_kawasan", pos)):
+		m.add_to_group("MobTheAquaHusk")
 	add_child(m)
 	m.global_position = pos
 	if dgn_penghalang:
@@ -269,7 +274,8 @@ func _uji_sp_dua_tangan() -> void:
 	mob2.queue_free()
 	await _tunggu(60)
 
-	# Dua Gun di luar kawasan gelap: kedua-dua pistol boleh menembak.
+	# Dua Gun di luar kawasan gelap (ID lapisan 0): kedua-dua pistol boleh menembak.
+	_pemain.set("id_lapisan_kawasan", 0)
 	_pemain.global_position = Vector2(1000.0, 1000.0)
 	EquipRef.set_slot_items(_pemain, {"right_hand": ID_GUN, "left_hand": ID_GUN})
 	if spr != null:
@@ -290,6 +296,7 @@ func _uji_sp_dua_tangan() -> void:
 	for p in _senarai_peluru():
 		p.queue_free()
 	mob3.queue_free()
+	_pemain.set("id_lapisan_kawasan", 1)
 	_pemain.global_position = Vector2(200.0, 200.0)
 	await _tunggu(60)
 
@@ -886,6 +893,7 @@ func _uji_server() -> void:
 	var husk = load("res://scene/Mob/HuskLurker/HuskLurker.tscn").instantiate()
 	if husk != null:
 		husk.set_meta("id_net", 9)
+		husk.add_to_group("MobTheAquaHusk")
 		dunia.add_child(husk)
 		husk.set_process(false)
 		husk.set_physics_process(false)

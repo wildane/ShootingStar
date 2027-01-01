@@ -585,6 +585,8 @@ func _vital_terapkan_kerosakan(id: int, email: String, v: Dictionary, data: Dict
 	# termasuk equipment yang sedang dipakai. Equipment dikosongkan serta-merta.
 	if bool(v["mati"]) and not mati_sebelum:
 		v["masa_mati"] = Time.get_ticks_msec()
+		if _klien.has(id):
+			_klien[id]["id_lapisan_kawasan"] = 0
 		_tambah_equipment_pemain_untuk_drop(id, email)
 		_beg_drop_inventori_pemain(id, email)
 		_kosongkan_equipment_pemain_server(id)
@@ -1478,6 +1480,7 @@ func _vital_respawn(id: int, data: Dictionary) -> void:
 		_klien[id]["pos_dihantar"] = true
 		_klien[id]["dalam_kapal"] = false
 		_klien[id]["kapal_id"] = 0
+		_klien[id]["id_lapisan_kawasan"] = 0
 		_klien[id]["lokasi"] = POS_RESPAWN
 		_klien[id]["state"] = "base"
 		_klien[id]["lombong"] = {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "alat": false}

@@ -25,6 +25,9 @@ const JEJARI_KEPALA: float = 4.0735
 const TINGGI_KEPALA: float = 9.2332
 
 var _hc: ProksiHP = null
+## ID lapisan kawasan klien (0 = luar, 1 = dalam TheAquaHusk), diselaraskan
+## oleh server_dunia setiap bingkai untuk sasaran mob dan lendir.
+var id_lapisan_kawasan: int = 0
 ## Faktor kelajuan pemain MP yang dikira server: 1.0 penuh; 0.5 tanpa
 ## Basic EVA Jetpack atau durability 0 semasa di angkasa.
 var faktor_kelajuan: float = 1.0

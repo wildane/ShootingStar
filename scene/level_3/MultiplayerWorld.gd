@@ -90,6 +90,7 @@ var _pos_terakhir_jauh: Dictionary = {} # id -> Vector2 (jejak kedudukan untuk g
 var _sasaran_meteorit_jauh: Dictionary = {} # id -> id_server meteorit yang dilombong
 var _kapal_jauh: Dictionary = {} # id -> Node2D (kapal lombong cermin)
 var _dalam_kapal_jauh: Dictionary = {} # id -> bool (pemain jauh dalam kapal)
+var _lapisan_jauh: Dictionary = {} # id -> int (ID lapisan kawasan pemain jauh)
 var _perisai_jauh: Dictionary = {} # id -> int (bilangan Magnetic Shield rasmi)
 var _status_jauh: Dictionary = {} # id -> {hunger, thirsty} rasmi server
 var _cas_jauh: Dictionary = {} # id -> bool (sedang dicas di Charging Station)
@@ -1116,6 +1117,22 @@ func _gerakkan_pemain_jauh(delta: float) -> void:
 			_kemas_kini_lombong_jauh(id, nod)
 		_kemas_kini_jet_jauh(id, nod)
 
+## Pakai ID lapisan kawasan pada pemain jauh. Visual pemain remote ikut ID
+## lapisan dia: ID 0 (bumbung/luar) dilukis di atas bumbung, ID 1 di bawah.
+func _pakai_lapisan_pemain_jauh(nod, id: String) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	var lap: int = int(_lapisan_jauh.get(id, 0))
+	if nod.has_method("tetapkan_id_lapisan_kawasan"):
+		nod.call("tetapkan_id_lapisan_kawasan", lap)
+	elif "id_lapisan_kawasan" in nod:
+		nod.set("id_lapisan_kawasan", lap)
+	else:
+		nod.set_meta("id_lapisan_kawasan", lap)
+	if nod is Node2D:
+		(nod as Node2D).z_index = 51 if lap == 0 else 10
+
+
 func _on_world_update(players: Dictionary) -> void:
 	_catat_snapshot()
 	var masih_ada := {}
@@ -1142,6 +1159,10 @@ func _on_world_update(players: Dictionary) -> void:
 		var state_berubah: bool = not _state_jauh.has(id) or str(_state_jauh.get(id, "")) != state_baru
 		if state_berubah:
 			_state_jauh[id] = state_baru
+		var lapisan_baru := int(data.get("id_lapisan", 0))
+		var lapisan_berubah: bool = not _lapisan_jauh.has(id) or int(_lapisan_jauh.get(id, 0)) != lapisan_baru
+		if lapisan_berubah:
+			_lapisan_jauh[id] = lapisan_baru
 		var rot_baru := {
 			"rot": float(data.get("rot", 0.0)),
 			"rot_visual": float(data.get("rot_visual", float(data.get("rot", 0.0)))),
@@ -1332,10 +1353,13 @@ func _on_world_update(players: Dictionary) -> void:
 		if baru:
 			_spawn_pemain_jauh(id, pos)
 			_pakai_status_jauh(_pemain_jauh.get(id), id)
+			_pakai_lapisan_pemain_jauh(_pemain_jauh.get(id), id)
 			_catat_item(true, not _objek_dekat(pos))
 			continue
 		var nod_jauh = _pemain_jauh[id]
 		if nod_jauh != null and is_instance_valid(nod_jauh):
+			if lapisan_berubah:
+				_pakai_lapisan_pemain_jauh(nod_jauh, id)
 			var jantina_nod: String = str(_jantina_jauh.get(id, "lelaki"))
 			if str(nod_jauh.get_meta("jantina", "")) != jantina_nod:
 				nod_jauh.set_meta("jantina", jantina_nod)
@@ -1366,7 +1390,7 @@ func _on_world_update(players: Dictionary) -> void:
 			var hc_jauh = nod_jauh.get_node_or_null("HealthComponent")
 			if hc_jauh != null and hc_jauh.has_method("set_ikon_mati_aktif"):
 				hc_jauh.call("set_ikon_mati_aktif", mati_baru)
-		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or nama_berubah or perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or tool_upgrade_berubah or tool_dura_berubah or senjata_berubah or mati_berubah or profil_berubah
+		var ada_perubahan_visual := state_berubah or rot_berubah or lombong_berubah or dalam_berubah or lapisan_berubah or nama_berubah or perisai_berubah or cas_berubah or aurora_berubah or peralatan_berubah or tool_weapon_berubah or tool_upgrade_berubah or tool_dura_berubah or senjata_berubah or mati_berubah or profil_berubah
 		if not pos_berubah and not ada_perubahan_visual:
 			_catat_item(false, not dekat, true)
 			continue
@@ -2768,6 +2792,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 		return
 	if jenis == "konsol_harvest":
 		_main_kesan_konsol_harvest(data)
+		return
+	if jenis == "lapisan_kawasan":
+		_main_kesan_lapisan_kawasan(data)
 		return
 	if jenis == "gate":
 		_on_kesan_gate(data)
@@ -5007,6 +5034,39 @@ func _on_kesan_kapal(data: Dictionary) -> void:
 		_pulihkan_alpha_penuh_jauh(nod)
 		_kelip_badan_jauh(nod)
 
+## Kesan server tukar lapisan kawasan (tangga turun/naik, pintu bawah).
+## Klien ikut sahaja: tembah tempatan main animasi bila aksi tangga, pemain
+## jauh terus ikut ID lapisan baharu dari kesan/snapshot.
+func _main_kesan_lapisan_kawasan(data: Dictionary) -> void:
+	var id := str(data.get("id", ""))
+	var id_lapisan := int(data.get("id_lapisan", 0))
+	var aksi := str(data.get("aksi", ""))
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if id == str(NetworkManager.user_id):
+		var pemain := _pemain_tempatan()
+		if pemain == null or not is_instance_valid(pemain):
+			return
+		if aksi == "turun" or aksi == "naik":
+			var grup := "TanggaTurunAqua" if aksi == "turun" else "TanggaNaikAqua"
+			var tangga: Node = null
+			for n in get_tree().get_nodes_in_group(grup):
+				if n != null and is_instance_valid(n) and n.has_method("mainkan_transisi_server"):
+					tangga = n
+					break
+			if tangga != null:
+				tangga.call("mainkan_transisi_server", pemain, id_lapisan, pos)
+				return
+		if pemain.has_method("tetapkan_id_lapisan_kawasan"):
+			pemain.call("tetapkan_id_lapisan_kawasan", id_lapisan)
+		if aksi == "turun" or aksi == "naik":
+			pemain.global_position = pos
+	else:
+		var nod = _pemain_jauh.get(id)
+		if nod != null and is_instance_valid(nod):
+			_lapisan_jauh[id] = id_lapisan
+			_pakai_lapisan_pemain_jauh(nod, id)
+
+
 func _on_kesan_gate(data: Dictionary) -> void:
 	var id := str(data.get("id", ""))
 	if id == "" or id == NetworkManager.user_id:
@@ -5584,6 +5644,7 @@ func _buang_pemain_jauh(id: String) -> void:
 		nod.queue_free()
 	_pemain_jauh.erase(id)
 	_dalam_kapal_jauh.erase(id)
+	_lapisan_jauh.erase(id)
 	_jantina_jauh.erase(id)
 	_kepala_jauh.erase(id)
 	_gaya_rambut_jauh.erase(id)
@@ -6114,6 +6175,7 @@ func _bersihkan_entiti_server_klien() -> void:
 		_buang_pemain_jauh(str(id))
 	_pemain_jauh.clear()
 	_dalam_kapal_jauh.clear()
+	_lapisan_jauh.clear()
 	_posisi_sasaran.clear()
 	_state_jauh.clear()
 	_putaran_jauh.clear()

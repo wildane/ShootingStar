@@ -1,0 +1,479 @@
+extends Node2D
+
+## Ujian headless lapisan kawasan TheAquaHusk:
+## - Pemain luar/bumbung (ID 0) boleh jalan ke bumbung tanpa block; dinding
+##   dalam (layer 6 / bit 32) masih block pemain ID 1.
+## - Tangga bumbung turun/naik tukar ID + posisi dengan animasi, tak berulang.
+## - Pintu bawah tengah tukar ID ikut arah gerakan.
+## - Mob TheAquaHusk (ID 1) hanya sasarkan pemain ID 1; pemain ID 0 bumbung
+##   tak disasarkan, tak cedera lendir/tembakan.
+## - Kegelapan hanya aktif untuk pemain ID 1.
+## - Reset ID 0 + mask 154 bila respawn/pulih.
+## - Server MP sahkan klien di trigger sebelum tukar lapisan; tembakan ikut
+##   lapisan penembak/sasaran.
+
+const AQUA_SCENE := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
+const ASTRO_SCENE := preload("res://scene/astro/astro2.tscn")
+const HUSK_SCENE := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
+const LENDIR_SCENE := preload("res://scene/Mob/HuskLurker/Lendir.tscn")
+const DRONE_BULLET := preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
+const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const SasaranRef := preload("res://scene/Mob/SasaranPemain.gd")
+const FootstepRef := preload("res://scene/astro/FootstepComponent.gd")
+
+const OFFSET := Vector2(-312.0, -992.0)
+const MASK_LUAR := 154
+const MASK_DALAM := 186
+const ID_GUN := "item_0043"
+const ID_FLASHLIGHT := "item_0047"
+
+class WsPalsu extends RefCounted:
+	var mesej: Array = []
+	func get_ready_state() -> int:
+		return WebSocketPeer.STATE_OPEN
+	func send_text(teks: String) -> int:
+		var data = JSON.parse_string(teks)
+		if typeof(data) == TYPE_DICTIONARY:
+			mesej.append(data)
+		return OK
+	func close(_kod: int = 1000, _sebab: String = "") -> void:
+		pass
+	func poll() -> void:
+		pass
+	func get_available_packet_count() -> int:
+		return 0
+
+var lulus: bool = true
+var _pemain: CharacterBody2D = null
+var _aqua: Node2D = null
+
+
+func _ready() -> void:
+	NetworkManager.aktif = false
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = false
+	if get_tree().current_scene == null:
+		get_tree().current_scene = self
+	call_deferred("_jalan")
+
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+
+func _tunggu(ms: int) -> void:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		await get_tree().process_frame
+
+
+func _tunggu_syarat(ms: int, syarat: Callable) -> bool:
+	var akhir := Time.get_ticks_msec() + ms
+	while Time.get_ticks_msec() < akhir:
+		if bool(syarat.call()):
+			return true
+		await get_tree().process_frame
+	return bool(syarat.call())
+
+
+func _buat_aqua() -> Node2D:
+	var aqua := AQUA_SCENE.instantiate() as Node2D
+	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3",
+			"BrokenWallConsoleSpawner1", "BrokenWallConsoleSpawner2", "BrokenWallConsoleSpawner3"]:
+		var sp := aqua.get_node_or_null(nama)
+		if sp != null and "is_loaded_from_save" in sp:
+			sp.set("is_loaded_from_save", true)
+	var boss := aqua.get_node_or_null("AquaHuskMiniBoss")
+	if boss != null:
+		boss.set_physics_process(false)
+		boss.set_process(false)
+		aqua.remove_child(boss)
+		boss.queue_free()
+	aqua.position = OFFSET
+	add_child(aqua)
+	aqua.set_process(false)
+	for nama in ["TanggaBumbung", "TanggaBawah", "PintuBawah"]:
+		var n := aqua.get_node_or_null(nama)
+		if n != null:
+			n.set_process(false)
+	return aqua
+
+
+func _buat_pemain(pos: Vector2) -> CharacterBody2D:
+	var p := ASTRO_SCENE.instantiate() as CharacterBody2D
+	p.set_meta("local", true)
+	add_child(p)
+	p.global_position = pos
+	p.rotation = 0.0
+	var sm = p.get_node_or_null("StateMachine")
+	if sm != null:
+		sm.set_physics_process(false)
+		sm.set_process_input(false)
+		sm.set_process_unhandled_input(false)
+	p.set_physics_process(false)
+	return p
+
+
+func _kena_badan(badan: CollisionObject2D, titik: Vector2, mask: int) -> bool:
+	var params := PhysicsShapeQueryParameters2D.new()
+	var bulat := CircleShape2D.new()
+	bulat.radius = 6.0
+	params.shape = bulat
+	params.transform = Transform2D(0.0, titik)
+	params.collision_mask = mask
+	params.collide_with_areas = false
+	params.collide_with_bodies = true
+	var hits: Array = get_world_2d().direct_space_state.intersect_shape(params, 16)
+	for h in hits:
+		if h.get("collider") == badan:
+			return true
+	return false
+
+
+func _jalan() -> void:
+	_aqua = _buat_aqua()
+	_pemain = _buat_pemain(OFFSET + Vector2(-200.0, 120.0))
+	await _tunggu(150)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+	# 1) Node lapisan dan dinding dalam.
+	var lapisan := _aqua.get_node_or_null("LapisanKawasan")
+	var badan_dinding := _aqua.get_node_or_null("StaticBody2D2") as StaticBody2D
+	_semak(lapisan != null and int(lapisan.get("id_kawasan")) == 1,
+		"L1: nod LapisanKawasan wujud dengan id_kawasan 1")
+	_semak(badan_dinding != null and badan_dinding.collision_layer == 32,
+		"L2: StaticBody2D2 pada layer 6 kawasan dalam (32)")
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
+		"L3: pemain mula ID 0 dan mask 154")
+
+	# 2) Pemain luar jalan masuk ke bumbung tanpa block (ID 0 mask 154).
+	var mula_roof := OFFSET + Vector2(-150.0, 120.0)
+	_pemain.global_position = mula_roof
+	await get_tree().physics_frame
+	var halang_roof := _pemain.move_and_collide(Vector2(420.0, 0.0), true)
+	_semak(halang_roof == null,
+		"L4: pemain ID 0 jalan melintasi kawasan bumbung tanpa tersekat")
+
+	# Dinding dalam masih block pemain ID 1.
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 1 and _pemain.collision_mask == MASK_DALAM,
+		"L5: tetapkan ID 1 tambah bit layer 32 pada mask (186)")
+	_pemain.global_position = OFFSET + Vector2(-90.0, 560.0)
+	await get_tree().physics_frame
+	_pemain.global_position = OFFSET + Vector2(-90.0, 560.0)
+	await get_tree().physics_frame
+	var halang_dinding := _pemain.move_and_collide(Vector2(160.0, 0.0), true)
+	_semak(halang_dinding != null and int(halang_dinding.get_collider().get_instance_id()) == badan_dinding.get_instance_id(),
+		"L6: dinding dalam block pemain ID 1")
+	# Pemain ID 0 di titik yang sama tidak kena block.
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = OFFSET + Vector2(-90.0, 560.0)
+	await get_tree().physics_frame
+	var halang_luar := _pemain.move_and_collide(Vector2(160.0, 0.0), true)
+	_semak(halang_luar == null and _pemain.collision_mask == MASK_LUAR,
+		"L7: pemain ID 0 lepas dinding dalam (mask 154)")
+	_pemain.global_position = OFFSET + Vector2(200.0, 120.0)
+
+	# 3) Kegelapan ikut ID lapisan.
+	var kanvas = _aqua.get("kanvas_gelap")
+	var penutup = _aqua.get("penutup_luar")
+	var bumbung = _aqua.get("bumbung")
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(not bool(_aqua.get("dalam_kawasan_semasa")) and kanvas != null and not kanvas.visible
+			and penutup != null and not penutup.visible and bumbung != null and bumbung.visible,
+		"G1: ID 0 di bumbung -> gelap/penutup luar tidak aktif, bumbung kelihatan")
+	# ID 0 walaupun berada di dalam rect KawasanGelap: tetap tidak gelap.
+	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(not bool(_aqua.get("dalam_kawasan_semasa")),
+		"G2: gelap ikut ID lapisan, bukan posisi rect (ID 0 dalam rect tetap terang)")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(bool(_aqua.get("dalam_kawasan_semasa")) and kanvas.visible and penutup.visible
+			and not bumbung.visible,
+		"G3: ID 1 -> gelap, penutup luar aktif, bumbung tersorok")
+	_pemain.reset_lapisan_kawasan()
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(not bool(_aqua.get("dalam_kawasan_semasa")) and not penutup.visible,
+		"G4: reset ke ID 0 pulihkan visual terang")
+	# Bunyi tapak kaki atas bumbung ID 0 guna bunyi besi (bukan pasir).
+	_pemain.global_position = OFFSET + Vector2(200.0, 120.0)
+	_pemain.reset_lapisan_kawasan()
+	var langkah = FootstepRef.new()
+	var bunyi_roof: bool = bool(langkah.call("_atas_bumbung_aqua", _pemain))
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	var bunyi_dalam: bool = bool(langkah.call("_atas_bumbung_aqua", _pemain))
+	langkah.free()
+	_pemain.reset_lapisan_kawasan()
+	_semak(bunyi_roof and not bunyi_dalam,
+		"G5: tapak kaki ID 0 atas bumbung guna bunyi besi; ID 1 tidak")
+
+	# 4) Mob hanya sasar player ID sama.
+	var husk := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk.add_to_group("MobTheAquaHusk")
+	husk.set_physics_process(false)
+	husk.set_process(false)
+	add_child(husk)
+	husk.global_position = OFFSET + Vector2(200.0, 160.0)
+	await get_tree().physics_frame
+	_pemain.global_position = OFFSET + Vector2(200.0, 120.0)
+	_semak(SasaranRef.cari(get_tree(), husk) == null,
+		"M1: mob TheAquaHusk (ID 1) tidak sasarkan player bumbung ID 0")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_semak(SasaranRef.cari(get_tree(), husk) == _pemain,
+		"M2: mob TheAquaHusk masih sasarkan player ID 1")
+	# Lendir mob bawah (ID 1) tidak cedera player bumbung ID 0.
+	_pemain.reset_lapisan_kawasan()
+	var hc := _pemain.get_node("HealthComponent")
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
+	var lendir = LENDIR_SCENE.instantiate()
+	lendir.set_physics_process(false)
+	add_child(lendir)
+	lendir.set("kerosakan", 1)
+	lendir.set("id_lapisan_penembak", 1)
+	var lendir_kena_roof: bool = bool(lendir.call("_cuba_kena_badan", _pemain))
+	_semak(not lendir_kena_roof and int(hc.get("hp")) == 10,
+		"M3: lendir mob bawah tidak cedera player bumbung ID 0")
+	lendir.queue_free()
+	# Tembakan player bumbung tidak kena mob dalam.
+	var bullet := DRONE_BULLET.instantiate() as Area2D
+	bullet.set_meta("pemain_penembak", _pemain)
+	add_child(bullet)
+	husk.set("hp", 10)
+	var borel_hp_sebelum := int(husk.get("hp"))
+	bullet.call("_on_body_entered", husk)
+	_semak(int(husk.get("hp")) == borel_hp_sebelum,
+		"M4: peluru player bumbung(ID 0) tidak cedera mob dalam(ID 1)")
+	_semak(not SuluhanRef.tembakan_boleh_mengenai(_pemain, husk, "right_hand"),
+		"M5: semakan tembakan player bumbung ke mob dalam ditolak")
+	bullet.queue_free()
+	husk.queue_free()
+	await _tunggu(30)
+	# Mob biasa di luar (ID 0) masih sasarkan player luar (ID 0).
+	var husk_luar := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk_luar.set_physics_process(false)
+	husk_luar.set_process(false)
+	add_child(husk_luar)
+	husk_luar.global_position = OFFSET + Vector2(1200.0, 1200.0)
+	_pemain.global_position = OFFSET + Vector2(1200.0, 1160.0)
+	await get_tree().physics_frame
+	_semak(SasaranRef.cari(get_tree(), husk_luar) == _pemain,
+		"M6: mob luar ID 0 kekal sasarkan player luar ID 0")
+	husk_luar.queue_free()
+
+	# 5) Tangga bumbung: animasi turun/naik, ID + posisi, tak berulang.
+	var tangga_bumbung := _aqua.get_node("TanggaBumbung") as Area2D
+	var tangga_bawah := _aqua.get_node("TanggaBawah") as Area2D
+	var titik_naik := _aqua.get_node("TitikNaik") as Node2D
+	var titik_turun := _aqua.get_node("TitikTurun") as Node2D
+	var label_turun := tangga_bumbung.get_node_or_null("Prompt") as Label
+	var label_naik := tangga_bawah.get_node_or_null("Prompt") as Label
+	_semak(label_turun != null and label_turun.text == "Go down"
+			and label_naik != null and label_naik.text == "Go up",
+		"T1: teks UI tangga English Go down / Go up")
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = tangga_bumbung.global_position
+	_pemain.velocity = Vector2.ZERO
+	await _tunggu(30)
+	_semak(tangga_bumbung.call("dalam_jidar", _pemain.global_position),
+		"T2: trigger tangga bumbung mengesan pemain dalam jidar")
+	var giliran_awal := int(tangga_bumbung.get("_giliran"))
+	tangga_bumbung.call("minta_interaksi", _pemain)
+	await get_tree().process_frame
+	_semak(bool(_pemain.get_meta("sedang_transisi", false)),
+		"T3: transisi tangga kunci input dan tandakan sedang_transisi")
+	# Semasa transisi player tak boleh disasarkan/didera mob.
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	var husk_target := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk_target.add_to_group("MobTheAquaHusk")
+	husk_target.set_physics_process(false)
+	husk_target.set_process(false)
+	add_child(husk_target)
+	husk_target.global_position = _pemain.global_position + Vector2(20.0, 0.0)
+	_semak(SasaranRef.cari(get_tree(), husk_target) == null,
+		"T4: semasa transisi player tidak disasarkan mob")
+	hc.set("hp", 10)
+	hc.set("is_dead", false)
+	hc.call("take_damage", 5)
+	_semak(int(hc.get("hp")) == 10,
+		"T5: semasa transisi player tidak boleh dicederakan")
+	husk_target.queue_free()
+	_pemain.tetapkan_id_lapisan_kawasan(0)
+	var turun_selesai: bool = await _tunggu_syarat(2500, func():
+		return not bool(_pemain.get_meta("sedang_transisi", false)) \
+			and int(_pemain.get("id_lapisan_kawasan")) == 1)
+	_pemain.set_physics_process(false)
+	_semak(turun_selesai and int(tangga_bumbung.get("_giliran")) == giliran_awal + 1 \
+			and _pemain.global_position.distance_to(titik_turun.global_position) <= 1.0 \
+			and _pemain.collision_mask == MASK_DALAM,
+		"T6: turun tangga -> ID 1, posisi TitikTurun, mask 186")
+	# Tak berulang: panggil semula serta-merta tidak mula transisi baharu.
+	tangga_bumbung.call("minta_interaksi", _pemain)
+	await get_tree().process_frame
+	_semak(int(tangga_bumbung.get("_giliran")) == giliran_awal + 1 \
+			and int(_pemain.get("id_lapisan_kawasan")) == 1,
+		"T7: permintaan turun berulang diabaikan seketika")
+	# Naik semula dari tangga bawah.
+	_pemain.global_position = tangga_bawah.global_position
+	_pemain.velocity = Vector2.ZERO
+	await _tunggu(20)
+	var giliran_naik := int(tangga_bawah.get("_giliran"))
+	tangga_bawah.call("minta_interaksi", _pemain)
+	var naik_selesai: bool = await _tunggu_syarat(2500, func():
+		return not bool(_pemain.get_meta("sedang_transisi", false)) \
+			and int(_pemain.get("id_lapisan_kawasan")) == 0)
+	_pemain.set_physics_process(false)
+	_semak(naik_selesai and int(tangga_bawah.get("_giliran")) == giliran_naik + 1 \
+			and _pemain.global_position.distance_to(titik_naik.global_position) <= 1.0 \
+			and _pemain.collision_mask == MASK_LUAR,
+		"T8: naik tangga -> ID 0, posisi TitikNaik, mask 154")
+	# Pemain kini di TitikNaik berdekatan tangga bumbung; kunci pendek halang ulang.
+	tangga_bumbung.call("minta_interaksi", _pemain)
+	await _tunggu(60)
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 \
+			and int(tangga_bumbung.get("_giliran")) == giliran_awal + 1,
+		"T9: kunci pendek halang tangga berulang bila berdiri atas trigger")
+
+	# 6) Pintu bawah tengah tukar ID ikut arah gerakan.
+	var pintu := _aqua.get_node("PintuBawah") as Area2D
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = pintu.global_position
+	_pemain.velocity = Vector2(0.0, -30.0)
+	pintu.set("_kunci", 0.0)
+	pintu.call("_process", 0.016)
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 1 and _pemain.collision_mask == MASK_DALAM,
+		"P1: masuk pintu bawah (gerak atas) -> ID 1")
+	_pemain.velocity = Vector2(0.0, 30.0)
+	pintu.set("_kunci", 0.0)
+	pintu.call("_process", 0.016)
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
+		"P2: keluar pintu bawah (gerak bawah) -> ID 0")
+
+	# 7) Reset bila respawn/pulih.
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.call("letak_pada_posisi_pulih", OFFSET + Vector2(300.0, 400.0))
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
+		"R1: letak_pada_posisi_pulih (respawn/teleport) reset ID 0 + mask 154")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	var respawn := _pemain.get_node_or_null("RespawnComponent")
+	if respawn != null:
+		var spr := _pemain.get_node_or_null("SpriteBase") as Node2D
+		respawn.call("execute_player_respawn", hc, spr)
+		_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
+			"R2: execute_player_respawn reset ID 0 + mask 154")
+		var kanvas_mati = respawn.get("_canvas_layer")
+		if kanvas_mati != null and is_instance_valid(kanvas_mati):
+			kanvas_mati.queue_free()
+		respawn.queue_free()
+		await _tunggu(30)
+
+	# 8) Server MP sahkan permintaan tukar lapisan di trigger sahaja.
+	await _uji_server()
+	if is_instance_valid(_aqua):
+		_aqua.queue_free()
+	_pemain.queue_free()
+	await _tunggu(80)
+	print("HASIL_LAPISAN_KAWASAN=%s" % ("LULUS" if lulus else "GAGAL"))
+	get_tree().quit(0 if lulus else 1)
+
+
+func _uji_server() -> void:
+	var email := "lapisan.aqua@shootingstar.test"
+	var dunia := Node2D.new()
+	dunia.name = "DuniaUjiLapisan"
+	add_child(dunia)
+	# Pindahkan TheAquaHusk ke dunia ujian server supaya trigger berada
+	# dalam pokok dunia tersebut.
+	var pos_asal := _aqua.position
+	_aqua.reparent(dunia)
+	_aqua.position = pos_asal
+	var srv = load("res://tests/server_uji_aqua.gd").new()
+	add_child(srv)
+	srv.set("_dunia", dunia)
+	var ws := WsPalsu.new()
+	var klien := {
+		"email": email, "nama": "Uji", "dalam_kapal": false,
+		"siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws,
+		"pos": Vector2.ZERO, "pos_dihantar": true,
+		"rot": 0.0, "rot_visual": 0.0, "state": "base",
+		"id_lapisan_kawasan": 0,
+		"tool_weapon": {"left_hand": ID_FLASHLIGHT, "right_hand": ID_GUN},
+		"tool_weapon_dura": {}, "tool_weapon_uid": {}, "equip_rev": 0,
+		"konsol_id": 0, "konsol_masa": 0.0,
+	}
+	srv.set("_klien", {1: klien})
+	srv.set("_inventori_klien", {email: []})
+	var tb := _aqua.get_node("TanggaBumbung") as Node2D
+	var tn := _aqua.get_node("TitikTurun") as Node2D
+	var tangga_bawah := _aqua.get_node("TanggaBawah") as Node2D
+	var tik_naik := _aqua.get_node("TitikNaik") as Node2D
+	# Klien jauh dari trigger: ditolak.
+	klien["pos"] = Vector2(99999.0, 99999.0)
+	klien["id_lapisan_kawasan"] = 0
+	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "turun"})
+	_semak(int(klien.get("id_lapisan_kawasan")) == 0 and klien["pos"] == Vector2(99999.0, 99999.0),
+		"S1: server tolak turun lapisan bila klien bukan di trigger")
+	# Klien di trigger tangga bumbung: diterima + pos TitikTurun.
+	klien["pos"] = tb.global_position
+	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "turun"})
+	_semak(int(klien.get("id_lapisan_kawasan")) == 1
+			and (klien["pos"] as Vector2).distance_to(tn.global_position) <= 1.0,
+		"S2: server terima turun bila klien di trigger; ID 1 + pos TitikTurun")
+	# Aksi sama kali kedua ditolak (tiada tukar berulang).
+	klien["pos"] = tb.global_position
+	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "turun"})
+	_semak(int(klien.get("id_lapisan_kawasan")) == 1,
+		"S3: server tolak turun berulang (ID tiada bertukar)")
+	# Naik di luar trigger ditolak.
+	klien["pos"] = Vector2(99999.0, 99999.0)
+	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "naik"})
+	_semak(int(klien.get("id_lapisan_kawasan")) == 1,
+		"S4: server tolak naik bila klien bukan di trigger")
+	# Naik di trigger tangga bawah: diterima ke ID 0 + TitikNaik.
+	klien["pos"] = tangga_bawah.global_position
+	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "naik"})
+	_semak(int(klien.get("id_lapisan_kawasan")) == 0
+			and (klien["pos"] as Vector2).distance_to(tik_naik.global_position) <= 1.0,
+		"S5: server terima naik di trigger; ID 0 + pos TitikNaik")
+	# Snapshot world membawa id_lapisan.
+	srv.call("_sedut_snapshot")
+	var ada_world := false
+	var ada_kesan := false
+	for m in ws.mesej:
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		if str(m.get("type", "")) == "world":
+			var ps = m.get("players", {})
+			if typeof(ps) == TYPE_DICTIONARY and (ps as Dictionary).has("1"):
+				if int(((ps as Dictionary)["1"] as Dictionary).get("id_lapisan", -1)) == 0:
+					ada_world = true
+		if str(m.get("kesan", "")) == "lapisan_kawasan":
+			ada_kesan = true
+	_semak(ada_world and ada_kesan,
+		"S6: server siar kesan lapisan_kawasan dan snapshot id_lapisan")
+	# Server guna peraturan lapisan sama untuk sasaran mob/damage.
+	var mob_luar := Node2D.new()
+	mob_luar.add_to_group("enemy")
+	add_child(mob_luar)
+	var mob_dalam := Node2D.new()
+	mob_dalam.add_to_group("enemy")
+	mob_dalam.add_to_group("MobTheAquaHusk")
+	add_child(mob_dalam)
+	klien["id_lapisan_kawasan"] = 0
+	_semak(LapisanRef.server_sama_lapisan(srv, 1, mob_luar) \
+			and not LapisanRef.server_sama_lapisan(srv, 1, mob_dalam),
+		"S7: server tolak serangan/damage klien ID 0 ke mob dalam ID 1")
+	klien["id_lapisan_kawasan"] = 1
+	_semak(LapisanRef.server_sama_lapisan(srv, 1, mob_dalam) \
+			and not LapisanRef.server_sama_lapisan(srv, 1, mob_luar),
+		"S8: server terima klien ID 1 hanya pada mob lapisan sama")
+	mob_luar.queue_free()
+	mob_dalam.queue_free()
+	srv.queue_free()
+	dunia.queue_free()
+	await _tunggu(30)

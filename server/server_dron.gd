@@ -199,6 +199,8 @@ func _drone_shot(id: int, data: Dictionary) -> void:
 		return
 	if not _drone_line_of_sight(pos_pemain, musuh2d):
 		return
+	if not LapisanRef.server_sama_lapisan(self, id, musuh2d):
+		return
 	if not SuluhanRef.server_tembakan_boleh(self, id, musuh2d.global_position):
 		return
 	# Lulus: set cooldown dan mula peluru yang disimulasikan server.
@@ -329,6 +331,9 @@ func _gun_shot(id: int, data: Dictionary) -> void:
 	if not JenisMob.boleh_tembak_auto(musuh):
 		return
 	var musuh2d := musuh as Node2D
+	# Hanya sasaran dengan ID lapisan kawasan sama seperti penembak.
+	if not LapisanRef.server_sama_lapisan(self, id, musuh2d):
+		return
 	var pos_pemain: Vector2 = klien.get("pos", Vector2.ZERO)
 	var faktor_jarak: float = clampf(_skill_darab_email(email, "marksman_range"), 1.0, 2.0)
 	var jarak_gun: float = GUN_JARAK * faktor_jarak
@@ -492,6 +497,11 @@ func _tick_drone_peluru(delta: float) -> void:
 		i += 1
 
 func _drone_peluru_hit(p: Dictionary, musuh: Node2D) -> void:
+	# Lapisan kawasan: peluru pemain ID 0 tidak cedera mob dalam ID 1.
+	var id_pemilik_lapis := int(str(p.get("owner", "0")))
+	if id_pemilik_lapis > 0 and not LapisanRef.server_sama_lapisan(self, id_pemilik_lapis, musuh):
+		_hantar_drone_luput(p)
+		return
 	# Peluru dron: semak semula suluhan Flashlight semasa peluru sampai.
 	# Peluru Gun sudah disahkan suluhan pada masa tembakan (_gun_shot); jangan
 	# semak semula dengan posisi/putaran pemain yang berubah semasa peluru

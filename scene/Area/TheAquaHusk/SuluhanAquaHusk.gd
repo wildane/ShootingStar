@@ -14,6 +14,7 @@ extends RefCounted
 ## - Server MP menggunakan peraturan yang sama melalui state klien.
 
 const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 const GROUP_KAWASAN: String = "KegelapanAquaHusk"
 const ID_FLASHLIGHT: String = "item_0047"
@@ -33,7 +34,7 @@ const JEJARI_BULATAN_LALAI: float = 128.0 * 0.5 * 0.55
 const JARAK_KON_DEKAT: float = 32.0
 const SUDUT_SEPARUH: float = 0.4537856
 const BILANGAN_RAY: int = 11
-const MASK_SOLID: int = 2 | 8 | 16
+const MASK_SOLID: int = 2 | 8 | 16 | 32
 const SKALA_FLASHLIGHT: float = 0.037
 const SKALA_VISUAL_FLASHLIGHT: float = 1.45
 const MUNCUNG_X: float = 95.0
@@ -112,8 +113,12 @@ static func server_kapal_boleh(server: Object, pos: Vector2) -> bool:
 		return true
 	return kapal_boleh_di(kawasan, pos)
 
-## Benar bila pemain atau titik sasaran berada dalam kawasan gelap.
+## Benar bila pemain berada dalam kawasan gelap. Peraturan gelap ikut ID
+## lapisan kawasan pemain (ID 1 = dalam TheAquaHusk), bukan semata-mata posisi
+## dalam rect KawasanGelap. Pemain tanpa medan ID (ujian lama) guna posisi.
 static func ada_dalam_gelap(pemain: Node2D, pos_sasaran: Vector2) -> bool:
+	if pemain != null and is_instance_valid(pemain) and ("id_lapisan_kawasan" in pemain):
+		return int(pemain.get("id_lapisan_kawasan")) == LapisanRef.ID_AQUA
 	var kawasan := kawasan_dari(pemain)
 	if kawasan == null:
 		return false
@@ -127,6 +132,10 @@ static func tembakan_boleh_mengenai(pemain: Node2D, sasaran: Node2D, tangan_gun:
 		return true
 	if sasaran == null or not is_instance_valid(sasaran) or not (sasaran is Node2D):
 		return true
+	# Pemain dan sasaran mesti sama ID lapisan kawasan. Peluru dari bumbung
+	# (ID 0) tidak boleh mengenai mob dalam TheAquaHusk (ID 1), dan sebaliknya.
+	if not LapisanRef.sama_lapisan(pemain, sasaran):
+		return false
 	return tembakan_boleh_mengenai_posisi(pemain, (sasaran as Node2D).global_position, tangan_gun)
 
 static func tembakan_boleh_mengenai_posisi(pemain: Node2D, pos_sasaran: Vector2,
@@ -134,8 +143,8 @@ static func tembakan_boleh_mengenai_posisi(pemain: Node2D, pos_sasaran: Vector2,
 	var kawasan := kawasan_dari(pemain)
 	if kawasan == null:
 		return true
-	if not dalam_kawasan_di(kawasan, pemain.global_position) \
-			and not dalam_kawasan_di(kawasan, pos_sasaran):
+	# Peraturan gelap ikut ID lapisan pemain, bukan posisi dalam rect.
+	if not ada_dalam_gelap(pemain, pos_sasaran):
 		return true
 	if kawasan.has_method("disuluh_untuk_tembakan"):
 		return bool(kawasan.call("disuluh_untuk_tembakan", pos_sasaran, tangan_gun, sasaran))
@@ -256,6 +265,8 @@ static func server_pos_pemain(klien: Dictionary) -> Vector2:
 
 ## Benar bila pemain atau sasaran berada dalam kawasan gelap di dunia server.
 static func server_ada_dalam_gelap(server: Object, klien: Dictionary, pos_sasaran: Vector2) -> bool:
+	if typeof(klien) == TYPE_DICTIONARY and klien.has("id_lapisan_kawasan"):
+		return int(klien.get("id_lapisan_kawasan", 0)) == LapisanRef.ID_AQUA
 	var kawasan := server_kawasan(server)
 	if kawasan == null:
 		return false

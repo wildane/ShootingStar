@@ -1,5 +1,7 @@
 extends "res://server/server_resipi.gd"
 
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
+
 ## Modul musuh server: senarai musuh, jenis mob, siaran kesan dan lombong.
 
 ## Bunyi kerja berjadual (contoh ketukan bina perabot) yang dihantar kemudian.
@@ -314,6 +316,8 @@ func _lombong_musuh(id_klien: int, id_musuh: int, damage: float = 1.0,
 			continue
 		if int(nod.get_meta("id_net", 0)) != id_musuh:
 			continue
+		if not dari_kapal and not LapisanRef.server_sama_lapisan(self, id_klien, nod):
+			return
 		if not dari_kapal and SuluhanRef.server_tolak_aksi_gelap(self, id_klien, "lombong", (nod as Node2D).global_position, nod as Node):
 			return
 		var bunyi_senyap: Array = []

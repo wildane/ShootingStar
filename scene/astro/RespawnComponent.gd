@@ -87,6 +87,8 @@ func execute_player_respawn(health_component: Node, target_sprite: Node2D) -> vo
 	# Semua punca kematian (bunuh/hunger/thirsty): keluar kapal serta-merta
 	# guna logik exit sedia ada supaya kapal tidak lagi dikawal semasa mati.
 	keluarkan_pemain_dari_kapal()
+	if is_instance_valid(player) and player.has_method("reset_lapisan_kawasan"):
+		player.call("reset_lapisan_kawasan")
 	_kunci_kawalan_mati()
 	
 	# Simpan rujukan ke dalam cache pembolehubah
@@ -277,6 +279,8 @@ func _on_respawn_pressed() -> void:
 	# --- TELEPORT KE PLATFORM SPAWN & RESET DATA PLAYER ---
 	player.visible = true
 	player.modulate = Color.WHITE
+	if player.has_method("reset_lapisan_kawasan"):
+		player.call("reset_lapisan_kawasan")
 	player.global_position = _posisi_respawn_platform()
 	if player is CharacterBody2D:
 		player.velocity = Vector2.ZERO

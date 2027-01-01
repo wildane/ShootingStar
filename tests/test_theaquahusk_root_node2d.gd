@@ -11,7 +11,11 @@ extends Node2D
 const AQUA_SCENE := preload("res://scene/Area/TheAquaHusk/TheAquaHusk.tscn")
 const HUSK := preload("res://scene/Mob/HuskLurker/HuskLurker.tscn")
 const OFFSET_DUNIA := Vector2(-312.0, -992.0)
-const MASK_PEMAIN_KAPAL := 154
+## Mask pemain ID 1 (dalam TheAquaHusk): 154 + bit layer kawasan 32 = 186.
+## Pemain ID 0 (bumbung/luar) mask 154 tidak termasuk layer dinding dalam (32).
+const MASK_PEMAIN_KAPAL := 186
+const MASK_PEMAIN_LUAR := 154
+const LAYER_DINDING_DALAM := 32
 const POSISI_DUNIA_DIJANGKA := {
 	"HuskLurkerSpawner1": Vector2(0.0, -1307.5),
 	"HuskLurkerSpawner2": Vector2(-35.0, -895.0),
@@ -88,8 +92,8 @@ func _jalan() -> void:
 	_semak(badan != null and poly != null and poly.polygon.size() >= 3,
 		"StaticBody2D2 + CollisionPolygon2D kekal (%d bucu)" % (
 			poly.polygon.size() if poly != null else 0))
-	_semak(badan != null and badan.collision_layer == 2 and badan.collision_mask == 65665,
-		"StaticBody2D2 kekal collision_layer=2, collision_mask=65665")
+	_semak(badan != null and badan.collision_layer == LAYER_DINDING_DALAM and badan.collision_mask == 65665,
+		"StaticBody2D2 kekal collision_layer=32 (layer 6 kawasan dalam), collision_mask=65665")
 
 	var spawners: Array = []
 	for nama in ["HuskLurkerSpawner1", "HuskLurkerSpawner2", "HuskLurkerSpawner3"]:
@@ -119,12 +123,13 @@ func _jalan() -> void:
 			"%s posisi dunia kekal (%.1f, %.1f)" % [nama, dijangka.x, dijangka.y])
 	_semak(posisi_ok, "semua spawner dan boss kekal pada posisi dunia lama")
 
-	# 2) Dinding pejal untuk pemain dan kapal (kedua-dua guna mask 154).
+	# 2) Dinding dalam hanya pejal untuk pemain ID 1 (dalam kawasan).
+	# Pemain ID 0 (bumbung/luar) boleh lalu tanpa tersekat.
 	var titik_dalam := OFFSET_DUNIA + Vector2(-36.0, 560.0)
 	_semak(badan != null and _dinding_kena(badan, titik_dalam, MASK_PEMAIN_KAPAL),
-		"dinding TheAquaHusk pejal untuk player (mask 154)")
-	_semak(badan != null and _dinding_kena(badan, titik_dalam, 154),
-		"dinding TheAquaHusk pejal untuk kapal (mask MASK_GERAK=154)")
+		"dinding TheAquaHusk pejal untuk player ID 1 (mask 186)")
+	_semak(badan != null and not _dinding_kena(badan, titik_dalam, MASK_PEMAIN_LUAR),
+		"dinding dalam tidak menyekat pemain ID 0 (mask 154)")
 
 	# 3) Husk masih melekat dan kekal pegun pada dinding TheAquaHusk sebenar.
 	var pemain := _buat_pemain_jauh()
@@ -159,6 +164,8 @@ func _jalan() -> void:
 	# 4) Spawner respawn husk tepat pada Marker2D dalam kawasan dunia.
 	var sp_uji := spawners[0] as Node2D
 	sp_uji.set("respawn_time", 1.0)
+	# Ujian respawn manual: tetapkan sasaran 1 supaya spawner menjadualkan semula.
+	sp_uji.set("target_count", 1)
 	var container := sp_uji.get_node("Container")
 	var marker_uji: Array = []
 	for m in sp_uji.get_children():

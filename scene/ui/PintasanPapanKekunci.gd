@@ -370,6 +370,14 @@ func _buka_interaksi_terdekat() -> bool:
 	var pemain := _pemain_tempatan()
 	if pemain == null or _dalam_kapal(pemain):
 		return false
+	# F pada tangga kawasan TheAquaHusk: Go down / Go up.
+	for tangga in get_tree().get_nodes_in_group("TanggaAqua"):
+		if tangga != null and is_instance_valid(tangga) \
+				and tangga.has_method("minta_interaksi") \
+				and tangga.has_method("_boleh_interaksi") \
+				and bool(tangga.call("_boleh_interaksi", pemain)):
+			tangga.call("minta_interaksi", pemain)
+			return true
 	var terdekat: Node = null
 	var jenis: String = ""
 	var jarak_terdekat: float = INF

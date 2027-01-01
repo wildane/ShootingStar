@@ -211,6 +211,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 		"konsol_masa": 0.0,
 		"ship_cooldown": 0.0,
 		"kapal_id": 0,
+		"id_lapisan_kawasan": 0,
 	}
 	if jenis == "enet" and enet_id > 0:
 		_enet_id_ke_klien[enet_id] = id
@@ -645,6 +646,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			and bool(call("_mesej_bina_disekat_kapal", jenis_mesej)):
 		return
 	match jenis_mesej:
+		"lapisan_kawasan":
+			_lapisan_kawasan_mesej(id, data)
 		"debug_set":
 			if _klien.has(id) and bool(_klien[id].get("siap", false)):
 				if data.has("bot_path"):
@@ -874,6 +877,9 @@ func _mesej_masuk(id: int, teks: String) -> void:
 						var berat_p: float = StatusPemainRef.berat_senarai(_konteks_inventori_email(email_berat))
 						if StatusPemainRef.faktor_kelajuan(berat_p, StatusPemainRef.HAD_BERAT_PEMAIN) <= 0.0:
 							pos_baru = pos_lama
+				# Selepas tukar lapisan tangga, abaikan pos lama klien seketika.
+				if Time.get_ticks_msec() < int(_klien[id].get("lapisan_kunci_pos_hingga", 0)):
+					pos_baru = pos_lama
 				_klien[id]["pos"] = pos_baru
 				_klien[id]["pos_dihantar"] = true
 				_reset_mayat_jika_jauh(id)

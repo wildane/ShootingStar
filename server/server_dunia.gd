@@ -1,5 +1,6 @@
 extends "res://server/server_kapal.gd"
 
+
 ## Modul dunia server: proksi pemain, world, data dunia, meteorit dan drop.
 
 var _bentuk_kapsul_pemain: CapsuleShape2D = null
@@ -36,6 +37,8 @@ func _kemas_kini_proksi_pemain() -> void:
 			_dunia.add_child(nod)
 			_proksi_pemain[id_s] = nod
 		nod.global_position = klien.get("pos", Vector2.ZERO)
+		if "id_lapisan_kawasan" in nod:
+			nod.set("id_lapisan_kawasan", int(klien.get("id_lapisan_kawasan", 0)))
 		if nod.has_method("pakai_kelajuan"):
 			nod.call("pakai_kelajuan", _faktor_kelajuan_jetpack_klien(int(id)))
 		if nod.has_method("pakai_hp"):
@@ -153,6 +156,7 @@ func _hantar_world() -> void:
 			"thirsty": float(vp.get("thirsty", 100.0)),
 			"oxygen": float(vp.get("oxygen", 100.0)),
 			"mati": bool(vp.get("mati", false)),
+			"id_lapisan": int(klien.get("id_lapisan_kawasan", 0)),
 		}
 		if klien.has("gaya_rambut"):
 			data_pemain["gaya_rambut"] = int(klien.get("gaya_rambut", 0))
@@ -403,6 +407,80 @@ func _data_drop_server(barang: Node, laluan_scene: String) -> Dictionary:
 		"ikon_path": ikon_path,
 		"scene_path": laluan_scene,
 	}
+
+## Cari nod trigger lapisan kawasan dalam dunia server ikut kumpulan.
+func _cari_trigger_lapisan(kumpulan: String) -> Node2D:
+	if _dunia == null or not is_instance_valid(_dunia) or not _dunia.is_inside_tree():
+		return null
+	for nod in _dunia.get_tree().get_nodes_in_group(kumpulan):
+		if nod is Node2D and is_instance_valid(nod) and not nod.is_queued_for_deletion():
+			if _dunia == nod or _dunia.is_ancestor_of(nod):
+				return nod as Node2D
+	return null
+
+## Mesej klien tukar lapisan kawasan (tangga turun/naik, pintu bawah).
+## Server semak klien betul-betul di trigger sebelum benarkan, kemudian tukar
+## ID lapisan, posisi (tangga), siar kesan dan kemas kini snapshot.
+func _lapisan_kawasan_mesej(id: int, data: Dictionary) -> void:
+	if not _klien.has(id):
+		return
+	var klien: Dictionary = _klien[id]
+	if not bool(klien.get("siap", false)) or not bool(klien.get("pos_dihantar", false)):
+		return
+	if bool(klien.get("dalam_kapal", false)):
+		return
+	var aksi := str(data.get("aksi", ""))
+	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+	var id_semasa: int = int(klien.get("id_lapisan_kawasan", 0))
+	var id_baru: int = id_semasa
+	var pos_baru: Vector2 = pos
+	match aksi:
+		"turun":
+			if id_semasa != 0:
+				return
+			var tangga := _cari_trigger_lapisan("TanggaTurunAqua")
+			if tangga == null or not tangga.has_method("dalam_jidar") or not bool(tangga.call("dalam_jidar", pos)):
+				return
+			var titik = tangga.get_node_or_null(str(tangga.get("titik_sasaran")))
+			if titik is Node2D:
+				pos_baru = (titik as Node2D).global_position
+			id_baru = 1
+		"naik":
+			if id_semasa != 1:
+				return
+			var tangga_n := _cari_trigger_lapisan("TanggaNaikAqua")
+			if tangga_n == null or not tangga_n.has_method("dalam_jidar") or not bool(tangga_n.call("dalam_jidar", pos)):
+				return
+			var titik_n = tangga_n.get_node_or_null(str(tangga_n.get("titik_sasaran")))
+			if titik_n is Node2D:
+				pos_baru = (titik_n as Node2D).global_position
+			id_baru = 0
+		"masuk_bawah":
+			if id_semasa != 0:
+				return
+			var pintu := _cari_trigger_lapisan("PintuBawahAqua")
+			if pintu == null or not pintu.has_method("dalam_jidar") or not bool(pintu.call("dalam_jidar", pos)):
+				return
+			id_baru = 1
+		"keluar_bawah":
+			if id_semasa != 1:
+				return
+			var pintu_k := _cari_trigger_lapisan("PintuBawahAqua")
+			if pintu_k == null or not pintu_k.has_method("dalam_jidar") or not bool(pintu_k.call("dalam_jidar", pos)):
+				return
+			id_baru = 0
+		_:
+			return
+	klien["id_lapisan_kawasan"] = id_baru
+	klien["pos"] = pos_baru
+	klien["pos_dihantar"] = true
+	klien["lapisan_kunci_pos_hingga"] = Time.get_ticks_msec() + 800
+	_siar_kesan({
+		"type": "kesan", "kesan": "lapisan_kawasan",
+		"id": str(id), "aksi": aksi, "id_lapisan": id_baru,
+		"x": pos_baru.x, "y": pos_baru.y,
+	})
+	_hantar_world()
 
 ## Cari nod BrokenWallConsole dalam dunia server ikut id_konsol (0 = mana-mana).
 func _cari_konsol_server(id_konsol: int) -> Node2D:

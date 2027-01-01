@@ -120,6 +120,8 @@ func _buat_pemain(pos: Vector2) -> Node2D:
 	var p := ASTRO_SCENE.instantiate() as Node2D
 	p.set_meta("local", true)
 	add_child(p)
+	# Pemain dalam TheAquaHusk guna ID lapisan 1 (gelap ikut ID lapisan).
+	p.set("id_lapisan_kawasan", 1)
 	p.global_position = pos
 	p.rotation = 0.0
 	var sm = p.get_node_or_null("StateMachine")
@@ -144,6 +146,9 @@ func _buat_mob(pos: Vector2, hp: int = 10) -> MobUji:
 	var m := MobUji.new()
 	m.hp = hp
 	m.max_hp = hp
+	# Mob dalam petak kawasan gelap dianggap mob TheAquaHusk (ID lapisan 1).
+	if _kaw != null and bool(_kaw.call("dalam_kawasan", pos)):
+		m.add_to_group("MobTheAquaHusk")
 	add_child(m)
 	m.global_position = pos
 	return m
@@ -463,7 +468,8 @@ func _uji_sp() -> void:
 		beg.queue_free()
 	await _tunggu(30)
 
-	# Pemain di luar kawasan gelap: peraturan lama kekal.
+	# Pemain di luar kawasan gelap (ID lapisan 0): peraturan lama kekal.
+	_pemain.set("id_lapisan_kawasan", 0)
 	_pemain.global_position = Vector2(1000.0, 1000.0)
 	_kemas_kawasan()
 	EquipRef.set_slot_items(_pemain, {"right_hand": ID_GUN, "left_hand": ID_FLASHLIGHT})

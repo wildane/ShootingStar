@@ -1,5 +1,7 @@
 extends Area2D
 
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
+
 # ==========================================================
 # LENDIR - projektil Husk Lurker (jarak dekat)
 # Terbang lurus jarak pendek, lepas tu PECAH jadi cebisan lendir.
@@ -9,6 +11,9 @@ extends Area2D
 @export var jarak_maksimum: float = 170.0
 @export var hayat: float = 2.0
 @export var kerosakan: int = 1
+## ID lapisan kawasan penembak (mob TheAquaHusk = 1). Lendir hanya cedera
+## pemain dengan ID lapisan yang sama.
+var id_lapisan_penembak: int = 1
 
 @export_group("Kesan Pecah")
 @export var bilangan_cebisan: int = 6
@@ -138,6 +143,13 @@ func _cuba_kena_badan(body: Node) -> bool:
 	# Pemain mati masih dalam scene: lendir terbang lepas, tidak kena sesiapa.
 	if not SasaranPemain.hidup(body):
 		return false
+
+	# Lapisan kawasan: lendir mob bawah (ID 1) tidak cedera pemain bumbung (ID 0).
+	if body.is_in_group("Player") or ("id_lapisan_kawasan" in body):
+		if LapisanRef.id_dari_nod(body) != id_lapisan_penembak:
+			return false
+		if bool(body.get_meta("sedang_transisi", false)):
+			return false
 
 	# Kapal angkasa: badan fiziknya menerima kerosakan untuk pemain di dalam.
 	if body.has_method("take_damage"):

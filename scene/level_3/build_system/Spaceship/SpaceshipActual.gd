@@ -2024,6 +2024,9 @@ func _naik() -> void:
 	if pemain.is_in_group("DalamKapal") or _kapal_lain_dipandu():
 		return
 	_pemain = pemain
+	# Naik kapal: lapisan kawasan pemain sentiasa balik ke luar (ID 0).
+	if pemain.has_method("reset_lapisan_kawasan"):
+		pemain.call("reset_lapisan_kawasan")
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	# Kapal kecil: senjata kapal (rail gun) sentiasa OFF bila pemain naik.
 	# Dron (senjata pemain) dimatikan dan dikunci OFF dalam kapal.
@@ -2456,6 +2459,9 @@ func _masuk_kapal_server() -> void:
 	var pos_asal: Vector2 = pemain.global_position
 	var pos_kapal: Vector2 = global_position
 	_pemain = pemain
+	# Naik kapal (server): lapisan kawasan pemain balik ke luar (ID 0).
+	if pemain.has_method("reset_lapisan_kawasan"):
+		pemain.call("reset_lapisan_kawasan")
 	_mesin_state = pemain.get_node_or_null("StateMachine")
 	if jenis_kapal() == "kapal_kecil":
 		_matikan_senjata()

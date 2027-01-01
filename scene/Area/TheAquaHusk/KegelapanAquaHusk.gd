@@ -13,6 +13,7 @@ const FlashlightVisualRef := preload("res://scene/astro/FlashlightVisual.gd")
 const PistolVisualRef := preload("res://scene/astro/PistolVisual.gd")
 const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const ID_GUN: String = "item_0043"
 const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
 const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/floor_q80.webp")
@@ -261,6 +262,23 @@ func dalam_kawasan(pos_dunia: Vector2) -> bool:
 	return kawasan_gelap_lokal.has_point(to_local(pos_dunia))
 
 
+## Benar bila pemain berada dalam lapisan gelap TheAquaHusk (ID 1).
+## Pemain tanpa medan ID (ujian lama) guna posisi dalam rect KawasanGelap.
+func _dalam_gelap_pemain(pemain: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	if "id_lapisan_kawasan" in pemain:
+		return int(pemain.get("id_lapisan_kawasan")) == LapisanRef.ID_AQUA
+	if pemain is Node2D:
+		return dalam_kawasan((pemain as Node2D).global_position)
+	return false
+
+
+## Benar bila posisi dunia berada di atas kawasan bumbung TheAquaHusk.
+func di_atas_bumbung(pos_dunia: Vector2) -> bool:
+	return kawasan_lokal.has_point(to_local(pos_dunia))
+
+
 ## Benar bila titik dunia `pos_dunia` sedang disuluh kon Flashlight pemain
 ## tempatan dalam kawasan gelap. Dipakai konsol/objek lain untuk bertukar
 ## dari gelap+kabur kepada terang+tajam tanpa logik cahaya berasingan.
@@ -395,8 +413,19 @@ func _kemas_kini(delta: float = 0.0) -> void:
 		_tidak_aktif()
 		return
 	var pos: Vector2 = pemain.global_position
-	var dalam: bool = dalam_kawasan(pos)
+	var dalam: bool = _dalam_gelap_pemain(pemain)
 	dalam_kawasan_semasa = dalam
+	# Pemain luar di atas bumbung dilukis di atas sprite bumbung (z 50).
+	if pemain is Node2D:
+		var p2d := pemain as Node2D
+		var asal: int = int(p2d.get_meta("z_index_lapisan_asal", p2d.z_index))
+		if not p2d.has_meta("z_index_lapisan_asal"):
+			p2d.set_meta("z_index_lapisan_asal", p2d.z_index)
+		if not dalam and di_atas_bumbung(pos):
+			if p2d.z_index < 51:
+				p2d.z_index = 51
+		elif p2d.z_index == 51:
+			p2d.z_index = asal
 	if bumbung != null and is_instance_valid(bumbung):
 		bumbung.visible = not dalam
 	if kanvas_gelap != null and is_instance_valid(kanvas_gelap):

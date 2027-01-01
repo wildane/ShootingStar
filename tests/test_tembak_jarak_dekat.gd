@@ -55,6 +55,7 @@ class MobUji extends CharacterBody2D:
 class PemainLendir extends CharacterBody2D:
 	var hp: int = 10
 	var kena: int = 0
+	var id_lapisan_kawasan: int = 1
 	func _ready() -> void:
 		collision_layer = 1
 		collision_mask = 0
@@ -120,6 +121,8 @@ func _buat_pemain_astro(pos: Vector2) -> Node2D:
 	var p := ASTRO_SCENE.instantiate() as Node2D
 	p.set_meta("local", true)
 	add_child(p)
+	# Pemain dalam kawasan gelap TheAquaHusk guna ID lapisan 1.
+	p.set("id_lapisan_kawasan", 1)
 	p.global_position = pos
 	p.rotation = 0.0
 	var sm = p.get_node_or_null("StateMachine")
@@ -141,6 +144,8 @@ func _buat_pemain_lendir(pos: Vector2) -> PemainLendir:
 
 func _buat_husk(pos: Vector2, aktif_fizik: bool = false) -> CharacterBody2D:
 	var husk: CharacterBody2D = HUSK.instantiate()
+	# Husk ujian di kawasan gelap dianggap mob TheAquaHusk (ID lapisan 1).
+	husk.add_to_group("MobTheAquaHusk")
 	add_child(husk)
 	husk.global_position = pos
 	husk.set("zona_batas", Rect2(-9000.0, -9000.0, 18000.0, 18000.0))

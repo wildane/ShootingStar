@@ -125,6 +125,8 @@ func _buat_pemain(pos: Vector2) -> Node2D:
 	var p := ASTRO_SCENE.instantiate() as Node2D
 	p.set_meta("local", true)
 	add_child(p)
+	# Pemain dalam kawasan gelap TheAquaHusk guna ID lapisan 1.
+	p.set("id_lapisan_kawasan", 1)
 	p.global_position = pos
 	p.rotation = 0.0
 	var sm = p.get_node_or_null("StateMachine")
@@ -272,6 +274,8 @@ func _uji_konsol_gelap_dan_mp_klien() -> void:
 	add_child(konsol_mp)
 	konsol_mp.global_position = Vector2(1100.0, 1100.0)
 	konsol_mp.set_process(false)
+	# Di luar kawasan gelap: pemain guna ID lapisan 0.
+	_pemain.set("id_lapisan_kawasan", 0)
 	_pemain.global_position = konsol_mp.global_position + Vector2(10.0, 0.0)
 	_pasang(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_PICKAXE})
 	await _tunggu(40)

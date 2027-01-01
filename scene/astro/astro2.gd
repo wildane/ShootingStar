@@ -1,9 +1,24 @@
 extends CharacterBody2D
 
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
+
 @onready var camera: Camera2D = $Camera2D
 @onready var collision: CollisionShape2D = $CollisionShape2D
 
 var target_pos: Vector2 = Vector2.ZERO
+## ID lapisan kawasan pemain: 0 = luar (termasuk bumbung TheAquaHusk),
+## 1 = dalam TheAquaHusk. Satu-satunya medan lapisan pada pemain.
+var id_lapisan_kawasan: int = 0
+
+
+## Tetapkan ID lapisan kawasan dan kemas kini collision mask dinding dalam.
+func tetapkan_id_lapisan_kawasan(id: int) -> void:
+	LapisanRef.tetapkan_id(self, id)
+
+
+## Pulangkan ID lapisan ke luar (0) dan pulihkan collision mask asal.
+func reset_lapisan_kawasan() -> void:
+	LapisanRef.reset_pemain(self)
 
 ## Pusat kepala cut-out (kepala 87) dalam koordinat tempatan sprite aktif.
 ## Digunakan sebagai sandaran bila CutoutVisual tidak aktif.
@@ -52,6 +67,8 @@ var _pos_platform_pulih: Vector2 = PlatformSpawn.POSISI_SPAWN
 ## terdekat; jika tiada, guna platform spawn selamat. Visual dan collider
 ## diselaraskan serta-merta supaya bingkai fizik pertama guna posisi betul.
 func letak_pada_posisi_pulih(pos: Vector2, pos_platform: Vector2 = PlatformSpawn.POSISI_SPAWN) -> Vector2:
+	# Teleport/pulih posisi sentiasa balik ke lapisan luar (ID 0).
+	reset_lapisan_kawasan()
 	_pos_platform_pulih = pos_platform
 	global_position = pos
 	_selaraskan_visual_dan_kolider()

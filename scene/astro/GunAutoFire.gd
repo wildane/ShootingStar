@@ -2,6 +2,7 @@ extends RefCounted
 
 const SkillRef := preload("res://scene/Skill/Skill.gd")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 ## Logik bersama tembakan auto Gun (SP & MP).
 ## Stat, carian sasaran dan penciptaan peluru dikongsi oleh pemain tempatan
@@ -22,7 +23,7 @@ const SERAKAN_ASAS_DEG: float = 5.0
 ## Dinding/bangunan/The Gate (2), meteorit/batu (8), perabot/penghalang (16),
 ## dan badan musuh (128). Untuk semakan line of sight sasaran sahaja; peluru
 ## kekal guna collision lama.
-const MASK_SOLID: int = 2 | 8 | 16 | 128
+const MASK_SOLID: int = 2 | 8 | 16 | 32 | 128
 const SCENE_PELURU: PackedScene = preload("res://scene/WeaponAttachment/Drone/DroneBullet.tscn")
 const IKON_RELOAD_RING: Texture2D = preload("res://scene/astro/reload/icon_reload_ring.png")
 const IKON_RELOAD_BULLET: Texture2D = preload("res://scene/astro/reload/icon_reload_bullet.png")
@@ -191,6 +192,8 @@ static func tembak_sp(pemain: Node2D, sasaran: Node2D, pistol: Node2D = null) ->
 		var t_p: String = str(pistol.get("_tangan_tetap"))
 		if t_p == "left_hand" or t_p == "right_hand":
 			tangan_gun = t_p
+	if not LapisanRef.sama_lapisan(pemain, sasaran):
+		return null
 	if not SuluhanRef.tembakan_boleh_mengenai(pemain, sasaran, tangan_gun):
 		return null
 	if SCENE_PELURU == null:

@@ -1,6 +1,7 @@
 extends CharacterBody2D
 
 const MAYAT_HUSK := preload("res://scene/Mob/MayatHusk.tscn")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 
 # ==========================================================
@@ -19,7 +20,7 @@ const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 enum Keadaan { DUDUK, KEJAR, BALIK }
 
 @export_group("Pengawasan")
-@export_flags_2d_physics var layer_penghalang_penglihatan: int = 2  # Layer dinding
+@export_flags_2d_physics var layer_penghalang_penglihatan: int = 34  # Layer dinding + dinding dalam kawasan
 @export var jarak_jaga: float = 320.0      # Player dalam jarak ini -> mula kejar
 @export var jarak_lepas: float = 380.0     # (1) Jauh dari SARANG -> balik
 @export var jarak_lepas_player: float = 520.0  # (2) Player dah jauh dari boss -> balik
@@ -94,6 +95,12 @@ func _tetapkan_titik_asal() -> void:
 	print("AquaHuskMiniBoss: bertugas di ", titik_asal, " (HP ", max_hp, ")")
 
 # ---------- GROUP ----------
+func _enter_tree() -> void:
+	# Boss TheAquaHusk dianggap lapisan kawasan ID 1.
+	if LapisanRef.dalam_kawasan_aqua(self):
+		add_to_group(LapisanRef.GRUP_MOB_AQUA)
+
+
 func _masuk_group_musuh(termasuk_enemies: bool) -> void:
 	if not is_in_group("enemy"):
 		add_to_group("enemy")
@@ -286,6 +293,8 @@ func _lepaskan_volley(player: Node2D) -> void:
 
 		# LendirBoss.tscn bawa sifat khasnya sendiri (jauh, merah, trail)
 		ibu.add_child(lendir)
+		if "id_lapisan_penembak" in lendir:
+			lendir.set("id_lapisan_penembak", LapisanRef.id_dari_nod(self))
 		if lendir is Node2D:
 			lendir.global_position = global_position + hala * 16.0
 		if lendir.has_method("tembak"):

@@ -150,6 +150,9 @@ func _on_input(_viewport, event, _shape_idx):
 # Pindahkan badan ke titik teleport sambil memainkan animasi di kedua-dua
 # hujung pintu: badan "hilang" di tempat lama, "muncul" di tempat baru.
 func _teleport_badan(body: Node2D, pos_baru: Vector2) -> void:
+	# Teleport pintu sentiasa balik ke lapisan luar (ID 0).
+	if body.has_method("reset_lapisan_kawasan"):
+		body.call("reset_lapisan_kawasan")
 	var pos_lama: Vector2 = body.global_position
 	_main_kesan(body, pos_lama, false)
 	Sfx.mainkan_di("teleport", pos_lama, -5.0)
