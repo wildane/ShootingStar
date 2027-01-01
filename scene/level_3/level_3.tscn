@@ -493,7 +493,7 @@ position = Vector2(100, 208)
 script = ExtResource("79_neut_kit_script")
 
 [node name="PowerInverterNeutral" parent="Y_Sort_Container" instance=ExtResource("70_neut_inv")]
-position = Vector2(152, 248)
+position = Vector2(100, 334)
 
 [node name="SolarPanelNeutral1" parent="Y_Sort_Container" instance=ExtResource("71_neut_sun")]
 position = Vector2(194, 336)
