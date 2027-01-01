@@ -458,14 +458,20 @@ func _lapisan_kawasan_mesej(id: int, data: Dictionary) -> void:
 			id_baru = 0
 		_:
 			return
+	var sudut_hadap: float = 0.0 if aksi == "turun" else PI
 	klien["id_lapisan_kawasan"] = id_baru
 	klien["pos"] = pos_baru
 	klien["pos_dihantar"] = true
+	klien["rot"] = 0.0
+	klien["rot_visual"] = sudut_hadap
+	klien["bergerak"] = false
 	klien["lapisan_kunci_pos_hingga"] = Time.get_ticks_msec() + 800
+	klien["paksa_snap_hingga"] = Time.get_ticks_msec() + 500
 	_siar_kesan({
 		"type": "kesan", "kesan": "lapisan_kawasan",
 		"id": str(id), "aksi": aksi, "id_lapisan": id_baru,
 		"x": pos_baru.x, "y": pos_baru.y,
+		"rot": 0.0, "rot_visual": sudut_hadap,
 	})
 	_hantar_world()
 
@@ -505,6 +511,10 @@ func _lombong_konsol(id_klien: int, id_konsol: int) -> void:
 		return
 	var konsol := _cari_konsol_server(id_konsol)
 	if konsol == null or not konsol.has_method("gulung_drop_server"):
+		return
+	# Konsol hanya boleh di-scrap pada lapisan floor yang sama (bukan dari
+	# atas bumbung ID 0). Klien lama tanpa medan lapisan dikecualikan.
+	if not LapisanRef.server_sama_lapisan(self, id_klien, konsol):
 		return
 	if SuluhanRef.server_konsol_disekat_gelap(self, id_klien, konsol.global_position):
 		SuluhanRef.server_tolak(self, id_klien, "harvest")

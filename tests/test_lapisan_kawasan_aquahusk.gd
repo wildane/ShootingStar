@@ -635,6 +635,45 @@ func _jalan() -> void:
 	_pemain.set_physics_process(false)
 	_semak(tap_selesai and int(tangga_bumbung.get("_giliran")) == giliran_tap + 1,
 		"T14: tap prompt selesai -> ID 1 di TitikTurun")
+	# T15: turun dari 28 px masuk terus ke mulut trapdoor (bukan 12 px sahaja),
+	# hadap bawah semasa animasi dan selepas tiba di TitikTurun.
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = tangga_bumbung.global_position + Vector2(-28.0, 0.0)
+	_pemain.velocity = Vector2.ZERO
+	tangga_bumbung.set("_kunci", 0.0)
+	tangga_bumbung.call("_process", 0.016)
+	var spr_base := _pemain.get_node_or_null("SpriteBase") as Node2D
+	var kol := _pemain.get_node_or_null("CollisionShape2D") as Node2D
+	tangga_bumbung.call("minta_interaksi", _pemain)
+	await get_tree().create_timer(0.10).timeout
+	var dekat_mulut_t15: bool = _pemain.global_position.distance_to(tangga_bumbung.global_position) < 8.0
+	var hadap_t15: bool = spr_base != null and absf(angle_difference(spr_base.rotation, 0.0)) < 0.01 \
+		and kol != null and absf(angle_difference(kol.rotation, 0.0)) < 0.01
+	var selesai_t15: bool = await _tunggu_syarat(2500, func():
+		return not bool(_pemain.get_meta("sedang_transisi", false)) \
+			and int(_pemain.get("id_lapisan_kawasan")) == 1)
+	_pemain.set_physics_process(false)
+	_semak(dekat_mulut_t15 and hadap_t15 and selesai_t15 \
+			and _pemain.global_position.distance_to(titik_turun.global_position) <= 1.0 \
+			and spr_base != null and absf(angle_difference(spr_base.rotation, 0.0)) < 0.01,
+		"T15: turun dari 28 px masuk ke mulut trapdoor, hadap bawah, tiba di TitikTurun hadap bawah")
+	# T16: naik dari trigger tepat tidak bergerak menjauhi cage; hadap atas.
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = tangga_bawah.global_position
+	_pemain.velocity = Vector2.ZERO
+	tangga_bawah.set("_kunci", 0.0)
+	tangga_bawah.call("_process", 0.016)
+	tangga_bawah.call("minta_interaksi", _pemain)
+	await get_tree().create_timer(0.06).timeout
+	var dekat_mulut_t16: bool = _pemain.global_position.distance_to(tangga_bawah.global_position) <= 0.5
+	var selesai_t16: bool = await _tunggu_syarat(2500, func():
+		return not bool(_pemain.get_meta("sedang_transisi", false)) \
+			and int(_pemain.get("id_lapisan_kawasan")) == 0)
+	_pemain.set_physics_process(false)
+	_semak(dekat_mulut_t16 and selesai_t16 \
+			and _pemain.global_position.distance_to(titik_naik.global_position) <= 1.0 \
+			and spr_base != null and absf(angle_difference(spr_base.rotation, PI)) < 0.01,
+		"T16: naik dari trigger tidak bergerak menjauhi cage, hadap atas, tiba di TitikNaik")
 	_pemain.reset_lapisan_kawasan()
 	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
 
@@ -671,10 +710,10 @@ func _jalan() -> void:
 	for anak_tangga in tangga_bumbung.get_children():
 		if anak_tangga is Sprite2D and anak_tangga != sprite_turun:
 			ada_sprite_lain = true
-	_semak(tex_trap != null and tex_trap.resource_path.ends_with("trapdoor_bumbung.webp") \
+	_semak(tex_trap != null and tex_trap.resource_path.ends_with("trapdoor_blend_B.webp") \
 			and saiz_papar.distance_to(Vector2(16.0, 16.0)) <= 0.01 \
 			and sprite_turun.position == Vector2.ZERO and not ada_sprite_lain,
-		"N4b: trapdoor_bumbung.webp 16x16 di trigger TanggaBumbung, tiada visual lama bertindih")
+		"N4b: trapdoor_blend_B.webp 16x16 di trigger TanggaBumbung, tiada visual lama bertindih")
 	_pemain.tetapkan_id_lapisan_kawasan(1)
 	tangga_bumbung.call("_process", 0.016)
 	tangga_bawah.call("_process", 0.016)
@@ -696,6 +735,19 @@ func _jalan() -> void:
 			and absf(tepi_bracket_x - 321.25) <= 2.0 and not ada_sprite_cage_lain,
 		"N5b: tangga_cage_bawah.webp %.1fx%.1fpx (nisbah aset), bracket rapat dinding kanan (x~%.1f), tiada sprite lama" \
 			% [saiz_cage_papar.x, saiz_cage_papar.y, tepi_bracket_x])
+	var mat_trap := sprite_turun.material as ShaderMaterial
+	var mat_cage := sprite_naik.material as ShaderMaterial
+	var kod_shader := ""
+	if mat_trap != null and mat_trap.shader != null:
+		kod_shader = mat_trap.shader.code
+	_semak(mat_trap != null and mat_cage != null and mat_trap.shader == mat_cage.shader \
+			and kod_shader.contains("hint_screen_texture") and kod_shader.contains("SCREEN_UV") \
+			and kod_shader.contains("multiply") and kod_shader.contains("overlay") \
+			and kod_shader.contains("alpha_feather") and kod_shader.contains("shadow_radius_texel") \
+			and float(mat_trap.get_shader_parameter("bayang_ao")) > 0.0 \
+			and float(mat_trap.get_shader_parameter("multiply_strength")) > 0.0 \
+			and float(mat_cage.get_shader_parameter("alpha_feather_max")) > float(mat_cage.get_shader_parameter("alpha_feather_min")),
+		"N5c: trapdoor + cage guna shader blend sama (screen texture multiply/overlay, AO/bayang, alpha feather)")
 	_aqua.call("_kemas_kini", 0.05)
 	var cahaya = _aqua.get("lampu_tangga")
 	var cahaya_ok: bool = cahaya != null and is_instance_valid(cahaya) and cahaya is PointLight2D
@@ -1122,9 +1174,10 @@ func _uji_server() -> void:
 	# Klien di trigger tangga bumbung: diterima + pos TitikTurun.
 	klien["pos"] = tb.global_position
 	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "turun"})
-	_semak(int(klien.get("id_lapisan_kawasan")) == 1
-			and (klien["pos"] as Vector2).distance_to(tn.global_position) <= 1.0,
-		"S2: server terima turun bila klien di trigger; ID 1 + pos TitikTurun")
+	_semak(int(klien.get("id_lapisan_kawasan")) == 1 \
+			and (klien["pos"] as Vector2).distance_to(tn.global_position) <= 1.0 \
+			and absf(angle_difference(float(klien.get("rot_visual", -1.0)), 0.0)) < 0.01,
+		"S2: server terima turun bila klien di trigger; ID 1 + pos TitikTurun + hadap bawah")
 	# Aksi sama kali kedua ditolak (tiada tukar berulang).
 	klien["pos"] = tb.global_position
 	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "turun"})
@@ -1138,13 +1191,15 @@ func _uji_server() -> void:
 	# Naik di trigger tangga bawah: diterima ke ID 0 + TitikNaik.
 	klien["pos"] = tangga_bawah.global_position
 	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "naik"})
-	_semak(int(klien.get("id_lapisan_kawasan")) == 0
-			and (klien["pos"] as Vector2).distance_to(tik_naik.global_position) <= 1.0,
-		"S5: server terima naik di trigger; ID 0 + pos TitikNaik")
+	_semak(int(klien.get("id_lapisan_kawasan")) == 0 \
+			and (klien["pos"] as Vector2).distance_to(tik_naik.global_position) <= 1.0 \
+			and absf(angle_difference(float(klien.get("rot_visual", 0.0)), PI)) < 0.01,
+		"S5: server terima naik di trigger; ID 0 + pos TitikNaik + hadap atas")
 	# Snapshot world membawa id_lapisan.
 	srv.call("_sedut_snapshot")
 	var ada_world := false
 	var ada_kesan := false
+	var kesan_hadap_sah := false
 	for m in ws.mesej:
 		if typeof(m) != TYPE_DICTIONARY:
 			continue
@@ -1155,8 +1210,11 @@ func _uji_server() -> void:
 					ada_world = true
 		if str(m.get("kesan", "")) == "lapisan_kawasan":
 			ada_kesan = true
-	_semak(ada_world and ada_kesan,
-		"S6: server siar kesan lapisan_kawasan dan snapshot id_lapisan")
+			if str(m.get("aksi", "")) == "naik" \
+					and absf(angle_difference(float(m.get("rot_visual", 0.0)), PI)) < 0.01:
+				kesan_hadap_sah = true
+	_semak(ada_world and ada_kesan and kesan_hadap_sah,
+		"S6: server siar kesan lapisan_kawasan (dengan hadap) dan snapshot id_lapisan")
 	# Server guna peraturan lapisan sama untuk sasaran mob/damage.
 	var mob_luar := Node2D.new()
 	mob_luar.add_to_group("enemy")

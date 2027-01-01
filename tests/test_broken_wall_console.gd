@@ -321,6 +321,8 @@ func _jalan() -> void:
 	_semak(glow0 != null and mat_glow0 != null \
 			and not glow0.visible and float(mat_glow0.get_shader_parameter("keamatan")) < 0.05,
 		"K2b: Lapisan Glow cyan ada tetapi tersembunyi dalam keadaan gelap")
+	_semak(int(k0.get("id_lapisan_kawasan")) == 1,
+		"K2e: Konsol berada pada lapisan floor bawah TheAquaHusk (ID 1)")
 	var rapat_dinding_sah: bool = spr0 != null \
 			and spr0.position.is_equal_approx(Vector2(0.0, -3.0)) \
 			and glow0 != null and glow0.size.is_equal_approx(Vector2(26.0, 10.0)) \
@@ -811,6 +813,30 @@ func _jalan() -> void:
 	konsol2.queue_free()
 	await get_tree().process_frame
 
+	# ---- 5b. Lapisan floor: konsol hanya boleh di-scrap pada ID 1 ----
+	_set_inv([])
+	var pk_lap := _buat_pemain()
+	EquipRef.set_slot_items(pk_lap, {"right_hand": ID_FLASHLIGHT})
+	var konsol_lap := KONSOL.instantiate() as Area2D
+	konsol_lap.position = Vector2(500.0, 560.0)
+	add_child(konsol_lap)
+	await get_tree().process_frame
+	konsol_lap.set_process(false)
+	pk_lap.global_position = konsol_lap.global_position + Vector2(10.0, 0.0)
+	pk_lap.set_meta("id_lapisan_kawasan", 0)
+	var harvest_atas: bool = bool(konsol_lap.call("harvest", pk_lap))
+	var baki_atas: int = int(konsol_lap.get("baki_ketukan"))
+	var inv_atas: int = _jumlah_semua()
+	pk_lap.set_meta("id_lapisan_kawasan", 1)
+	pk_lap.remove_meta("suluhan_tolak_masa")
+	var harvest_bawah: bool = bool(konsol_lap.call("harvest", pk_lap))
+	_semak(not harvest_atas and baki_atas == 5 and inv_atas == 0 \
+			and harvest_bawah and int(konsol_lap.get("baki_ketukan")) == 4 and _jumlah_semua() == 1,
+		"K25: SP tolak harvest konsol dari lapisan bumbung ID 0; benarkan hanya pada lapisan floor ID 1 (baki 5->4)")
+	pk_lap.queue_free()
+	konsol_lap.queue_free()
+	await get_tree().process_frame
+
 	# ---- 6. Klien MP: sentuh/kesan/drop melalui MultiplayerWorld -------
 	await _uji_klien_mp(senarai0, id_dibenarkan)
 	await _uji_klien_mp_gelap()
@@ -868,6 +894,14 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	mw.call("_kemas_kini_harvest_konsol")
 	_semak(not sentuh.has(1),
 		"C2j: Klien MP tolak konsol_harvest bila jauh (25 px > jidar sentuh dekat)")
+	# Klien di lapisan bumbung ID 0 tidak hantar walaupun dekat & tangan kosong.
+	pk.global_position = konsol.global_position + Vector2(10.0, 0.0)
+	sentuh.clear()
+	pk.set_meta("id_lapisan_kawasan", 0)
+	mw.call("_kemas_kini_harvest_konsol")
+	_semak(not sentuh.has(1),
+		"C2k: Klien MP tidak hantar konsol_harvest dari lapisan bumbung ID 0 (konsol ID 1)")
+	pk.remove_meta("id_lapisan_kawasan")
 	pk.global_position = konsol.global_position + Vector2(20.0, 0.0)
 	var audio_awal: int = int(Sfx.metrik_audio().get("diputar", 0))
 	var data_kesan := {"id": 1, "x": konsol.global_position.x, "y": konsol.global_position.y, "oleh": 1, "sela_harvest": 1.0, "baki": 4}
@@ -906,9 +940,9 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		"C7: Klien MP berhenti hantar ketukan bila baki 0")
 	# Cermin state konsol server: spawn/kemas kini/buang ikut snapshot dunia.
 	var data_konsol := [
-		{"id": 201, "x": 300.0, "y": 400.0, "rot": 0.0, "baki": 5},
-		{"id": 202, "x": 500.0, "y": 420.0, "rot": PI * 0.5, "baki": 4},
-		{"id": 203, "x": 700.0, "y": 440.0, "rot": 0.0, "baki": 3},
+		{"id": 201, "x": 300.0, "y": 400.0, "rot": 0.0, "baki": 5, "lapisan": 1},
+		{"id": 202, "x": 500.0, "y": 420.0, "rot": PI * 0.5, "baki": 4, "lapisan": 1},
+		{"id": 203, "x": 700.0, "y": 440.0, "rot": 0.0, "baki": 3, "lapisan": 1},
 	]
 	mw.call("_on_dunia_update", {"type": "dunia", "meteorit": [], "konsol": data_konsol})
 	var c80: Dictionary = mw.get("_konsol_server")
@@ -920,6 +954,7 @@ func _uji_klien_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 		cermin_sah = n202.global_position.distance_to(Vector2(500.0, 420.0)) < 0.1 \
 			and absf(angle_difference(n202.global_rotation, PI * 0.5)) < 0.001 \
 			and int(n202.get("baki_ketukan")) == 4 \
+			and int(n202.get("id_lapisan_kawasan")) == 1 \
 			and spr202 != null and spr202.scale.is_equal_approx(Vector2(0.025, 0.025))
 	data_konsol[1]["baki"] = 2
 	data_konsol.remove_at(2)
@@ -1095,6 +1130,24 @@ func _uji_server_mp(senarai0: Array, id_dibenarkan: Array) -> void:
 	srv._inventori_klien = {email: []}
 	_semak(konsol != null and bool(srv.call("_klien_ada_tangan_kosong", 1)),
 		"M2: Server cari konsol dunia dan benarkan satu tangan kosong + Flashlight")
+	# Klien di lapisan bumbung ID 0 tidak boleh scrap konsol floor ID 1.
+	srv._klien[1]["id_lapisan_kawasan"] = 0
+	ws.mesej.clear()
+	srv.call("_lombong_konsol", 1, id_k)
+	var popup_lapisan := false
+	var drop_lapisan := false
+	for m in ws.mesej:
+		if typeof(m) != TYPE_DICTIONARY:
+			continue
+		if str(m.get("type", "")) == "drop":
+			drop_lapisan = true
+		elif str(m.get("kesan", "")) == "status_popup":
+			popup_lapisan = true
+	_semak(int(konsol.get("id_lapisan_kawasan")) == 1 \
+			and _jumlah_inv_server(srv, email) == 0 and int(konsol.get("baki_ketukan")) == 5 \
+			and not drop_lapisan and not popup_lapisan,
+		"M2b: Server tolak scrap konsol dari lapisan bumbung ID 0 (tiada drop/popup, baki kekal 5)")
+	srv._klien[1]["id_lapisan_kawasan"] = 1
 	# Kedua-dua tangan berisi -> ditolak.
 	srv._klien[1]["tool_weapon"] = {"left_hand": ID_FLASHLIGHT, "right_hand": ID_KAPAK}
 	srv.call("_lombong_konsol", 1, id_k)

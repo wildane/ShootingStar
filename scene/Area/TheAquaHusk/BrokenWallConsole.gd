@@ -6,6 +6,7 @@ const DropComponentRef := preload("res://scene/Mob/DropComponent.gd")
 const ShaderRef := preload("res://scene/Area/TheAquaHusk/BrokenWallConsole.gdshader")
 const GlowShaderRef := preload("res://scene/Area/TheAquaHusk/BrokenWallConsoleGlow.gdshader")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 ## Konsol dinding rosak TheAquaHusk.
 ##
@@ -53,6 +54,8 @@ const BILANGAN_DROP: int = 1
 const JEJARI_BADAN_PEMAIN: float = 6.0
 
 @export var id_konsol: int = 1
+## Konsol dinding TheAquaHusk hanya berada di lantai bawah (ID 1).
+@export var id_lapisan_kawasan: int = 1
 @export var sela_harvest: float = 1.0
 @export var jarak_harvest: float = 8.0 # Margin luar badan pejal, sama BentukLombong.JIDAR_DETEKSI
 @export var jumlah_roll_drop: int = BILANGAN_DROP
@@ -203,6 +206,27 @@ func _cari_pemain_tempatan() -> Node2D:
 	return null
 
 
+## ID lapisan konsol (lantai bawah TheAquaHusk = 1).
+func id_lapisan_konsol() -> int:
+	return maxi(0, id_lapisan_kawasan)
+
+
+## Benar bila pemain berada pada lapisan floor yang sama dengan konsol.
+## Nod ujian lama tanpa medan/meta lapisan dianggap sah (tiada maklumat
+## lapisan); pemain sebenar astro2 sentiasa ada id_lapisan_kawasan.
+func lapisan_sama_dengan(pemain: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	var lap_pemain := -1
+	if "id_lapisan_kawasan" in pemain:
+		lap_pemain = maxi(0, int(pemain.get("id_lapisan_kawasan")))
+	elif pemain.has_meta(LapisanRef.META_ID_LAPISAN):
+		lap_pemain = maxi(0, int(pemain.get_meta(LapisanRef.META_ID_LAPISAN)))
+	if lap_pemain < 0:
+		return true
+	return lap_pemain == id_lapisan_konsol()
+
+
 ## Pemain tempatan dalam jarak sentuh konsol (tanpa semak tangan kosong).
 func _cari_pemain_dalam_jidar() -> Node2D:
 	if not is_inside_tree():
@@ -211,6 +235,8 @@ func _cari_pemain_dalam_jidar() -> Node2D:
 		if not (p is Node2D) or not is_instance_valid(p):
 			continue
 		if not bool(p.get_meta("local", true)):
+			continue
+		if not lapisan_sama_dengan(p as Node):
 			continue
 		if dalam_jidar_harvest((p as Node2D).global_position):
 			return p as Node2D
@@ -312,6 +338,8 @@ func harvest(pemain: Node = null) -> bool:
 	if p == null or not is_instance_valid(p):
 		p = _cari_pemain_tempatan()
 	if not (p is Node2D) or not dalam_jidar_harvest((p as Node2D).global_position):
+		return false
+	if not lapisan_sama_dengan(p as Node):
 		return false
 	if SuluhanRef.konsol_disekat_gelap(p as Node2D, global_position):
 		SuluhanRef.tunjuk_tolak(p as Node2D, "harvest", global_position)

@@ -12,6 +12,8 @@ extends Node2D
 ##   konsol dalam snapshot dunia dan klien cermin state itu.
 ## - Klien MP tidak spawn/respawn konsol sendiri.
 
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
+
 signal konsol_dispawn(konsol: Node)
 signal konsol_dibuang(konsol: Node)
 
@@ -180,6 +182,8 @@ func spawn_konsol() -> Node:
 	if konsol.get("id_konsol") != null:
 		konsol.set("id_konsol", _id_global_seterusnya)
 		_id_global_seterusnya += 1
+	if "id_lapisan_kawasan" in konsol:
+		konsol.set("id_lapisan_kawasan", LapisanRef.ID_AQUA)
 	konsol.set_meta("titik_spawn", indeks)
 	container.add_child(konsol)
 	if konsol is Node2D:
@@ -263,5 +267,6 @@ func dapatkan_state_server() -> Array:
 			"rot": nod2d.global_rotation,
 			"baki": baki,
 			"habis": habis,
+			"lapisan": LapisanRef.id_dari_nod(anak),
 		})
 	return hasil

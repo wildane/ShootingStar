@@ -4821,7 +4821,7 @@ func _dapat_bekas_konsol() -> Node2D:
 	_bekas_konsol = nod
 	return nod
 
-func _spawn_konsol_server(id_konsol: int, pos: Vector2, rot: float, baki: int) -> void:
+func _spawn_konsol_server(id_konsol: int, pos: Vector2, rot: float, baki: int, lapisan: int = 1) -> void:
 	if _konsol_server.has(id_konsol) and is_instance_valid(_konsol_server[id_konsol]):
 		return
 	var konsol := KONSOL_SCENE.instantiate() as Node2D
@@ -4832,6 +4832,10 @@ func _spawn_konsol_server(id_konsol: int, pos: Vector2, rot: float, baki: int) -
 	konsol.set_meta("id_server", str(id_konsol))
 	if konsol.get("id_konsol") != null:
 		konsol.set("id_konsol", id_konsol)
+	if "id_lapisan_kawasan" in konsol:
+		konsol.set("id_lapisan_kawasan", maxi(0, lapisan))
+	else:
+		konsol.set_meta(LapisanRef.META_ID_LAPISAN, maxi(0, lapisan))
 	if konsol.has_method("pakai_baki_server"):
 		konsol.call("pakai_baki_server", baki)
 	_dapat_bekas_konsol().add_child(konsol)
@@ -4861,13 +4865,16 @@ func _kemas_kini_konsol_server(senarai: Array) -> void:
 		var pos := Vector2(float(item.get("x", 0.0)), float(item.get("y", 0.0)))
 		var rot := float(item.get("rot", 0.0))
 		var baki := int(item.get("baki", 5))
+		var lapisan := int(item.get("lapisan", LapisanRef.ID_AQUA))
 		var lama = _konsol_server.get(id_konsol, null)
 		if lama == null or not is_instance_valid(lama) or lama.is_queued_for_deletion():
-			_spawn_konsol_server(id_konsol, pos, rot, baki)
+			_spawn_konsol_server(id_konsol, pos, rot, baki, lapisan)
 		else:
 			if lama is Node2D:
 				(lama as Node2D).global_position = pos
 				(lama as Node2D).global_rotation = rot
+			if "id_lapisan_kawasan" in lama:
+				lama.set("id_lapisan_kawasan", maxi(0, lapisan))
 			if lama.has_method("pakai_baki_server"):
 				if lama.get("baki_ketukan") == null or int(lama.get("baki_ketukan")) != baki:
 					lama.call("pakai_baki_server", baki)
@@ -4906,6 +4913,10 @@ func _kemas_kini_harvest_konsol() -> void:
 			continue
 		var id := int(konsol.get("id_konsol"))
 		if konsol.get("baki_ketukan") != null and int(konsol.get("baki_ketukan")) <= 0:
+			_sentuh_konsol.erase(id)
+			continue
+		if konsol.has_method("lapisan_sama_dengan") \
+				and not bool(konsol.call("lapisan_sama_dengan", pemain)):
 			_sentuh_konsol.erase(id)
 			continue
 		if not konsol.has_method("dalam_jidar_harvest") \
@@ -5117,9 +5128,24 @@ func _main_kesan_lapisan_kawasan(data: Dictionary) -> void:
 			pemain.global_position = pos
 	else:
 		var nod = _pemain_jauh.get(id)
-		if nod != null and is_instance_valid(nod):
+		if nod != null and is_instance_valid(nod) and nod is Node2D:
+			var nod2d := nod as Node2D
 			_lapisan_jauh[id] = id_lapisan
 			_pakai_lapisan_pemain_jauh(nod, id)
+			# Teleport tangga: snap proksi terus ke posisi baharu supaya tidak
+			# meluncur jauh dari pintu/tangga, dan ikut arah hadap server.
+			_posisi_sasaran[id] = pos
+			_pos_terakhir_jauh[id] = pos
+			nod2d.global_position = pos
+			if nod2d is CharacterBody2D:
+				(nod2d as CharacterBody2D).velocity = Vector2.ZERO
+			var rot := float(data.get("rot", 0.0))
+			var rot_visual := float(data.get("rot_visual", rot))
+			if not data.has("rot_visual"):
+				rot_visual = 0.0 if aksi == "turun" else (PI if aksi == "naik" else rot)
+			_putaran_jauh[id] = {"rot": rot, "rot_visual": rot_visual}
+			_putar_pemain_jauh(id, nod2d)
+			_bergerak_jauh[id] = false
 
 
 func _on_kesan_gate(data: Dictionary) -> void:

@@ -16,7 +16,8 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 @export var titik_sasaran: NodePath = ^""
 @export var jarak_interaksi: float = 42.0
 
-const TRAPDOOR_BUMBUNG: Texture2D = preload("res://scene/Area/TheAquaHusk/trapdoor_bumbung.webp")
+const TRAPDOOR_BUMBUNG: Texture2D = preload("res://scene/Area/TheAquaHusk/trapdoor_blend_B.webp")
+const TANGGA_BLEND_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/TanggaBlend.gdshader")
 ## Saiz paparan trapdoor bumbung (visual sahaja; trigger kekal 44x44).
 const TRAPDOOR_SAIZ: Vector2 = Vector2(16.0, 16.0)
 const TANGGA_CAGE: Texture2D = preload("res://scene/Area/TheAquaHusk/tangga_cage_bawah.webp")
@@ -30,6 +31,11 @@ const MASA_GERAK_MULUT: float = 0.15
 const MASA_FADE: float = 0.2
 const JARAK_MULUT: float = 12.0
 const KUNCI_ULANG: float = 0.35
+## Arah hadap dunia sebenar semasa masuk/keluar tangga: turun menghadap
+## bawah, naik menghadap atas. SpriteBase menghadap bawah pada 0°, jadi sudut
+## sprite mengikut arah ini (SpriteBase 0° = bawah, PI = atas).
+const SUDUT_HADAP_TURUN: float = 0.0
+const SUDUT_HADAP_NAIK: float = PI
 
 ## Kawasan tap/klik mesra sentuh: meliputi sprite tangga dan teks prompt
 ## (termasuk petua "F / Tap") supaya teks yang dilihat boleh terus disentuh.
@@ -60,6 +66,18 @@ func _ready() -> void:
 	set_process(true)
 
 
+func _bina_material_blend() -> ShaderMaterial:
+	var bahan := ShaderMaterial.new()
+	bahan.shader = TANGGA_BLEND_SHADER
+	bahan.set_shader_parameter("alpha_feather_min", 0.20)
+	bahan.set_shader_parameter("alpha_feather_max", 0.72)
+	bahan.set_shader_parameter("bayang_ao", 0.55)
+	bahan.set_shader_parameter("multiply_strength", 0.38)
+	bahan.set_shader_parameter("overlay_strength", 0.24)
+	bahan.set_shader_parameter("shadow_radius_texel", 24.0)
+	return bahan
+
+
 func _bina_visual() -> void:
 	# "turun" = trapdoor pandangan atas 16x16 di tengah trigger TanggaBumbung.
 	# "naik" = cage tangga pandangan atas 16x16, bracket rapat dinding kanan.
@@ -79,6 +97,7 @@ func _bina_visual() -> void:
 			_sprite.scale = Vector2.ONE * (TANGGA_CAGE_LEBAR / saiz_cage.x)
 		_sprite.position = TANGGA_CAGE_OFFSET
 		_sprite.z_index = 5
+	_sprite.material = _bina_material_blend()
 	add_child(_sprite)
 
 
@@ -207,6 +226,35 @@ func minta_interaksi(pemain: Node2D) -> void:
 	await mainkan_transisi(pemain, id_tujuan, titik.global_position)
 
 
+## Arah hadap dunia untuk aksi tangga ini (turun = bawah, naik = atas).
+func arah_hadap() -> Vector2:
+	return Vector2.DOWN if aksi == "turun" else Vector2.UP
+
+
+## Sudut SpriteBase untuk arah hadap tangga (0° = bawah, PI = atas).
+func sudut_hadap() -> float:
+	return SUDUT_HADAP_TURUN if aksi == "turun" else SUDUT_HADAP_NAIK
+
+
+## Selaraskan hadap pemain (dan kolider) dengan arah tangga. Dilakukan pada
+## mula dan selepas pertukaran lapisan supaya SP/MP sama arah.
+func _set_hadap(pemain: Node2D) -> void:
+	if pemain == null or not is_instance_valid(pemain):
+		return
+	var sudut: float = sudut_hadap()
+	var base := pemain.get_node_or_null("SpriteBase") as Node2D
+	if base != null:
+		base.rotation = sudut
+	var angkasa := pemain.get_node_or_null("SpriteAngkasa") as Node2D
+	if angkasa != null:
+		# SpriteAngkasa menghadap atas pada 0°, jadi arah dunia terbalik.
+		angkasa.rotation = PI if aksi == "turun" else 0.0
+	var kolider := pemain.get_node_or_null("CollisionShape2D") as Node2D
+	if kolider != null:
+		kolider.rotation = sudut
+	pemain.set_meta("arah_hadap", arah_hadap())
+
+
 ## Untuk ujian/panggilan terus: tukar ID tanpa animasi.
 func laksana_segera(pemain: Node2D) -> bool:
 	if pemain == null or not is_instance_valid(pemain) or _sedang_animasi:
@@ -220,6 +268,7 @@ func laksana_segera(pemain: Node2D) -> bool:
 	pemain.global_position = titik.global_position
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	_set_hadap(pemain)
 	_kunci = KUNCI_ULANG
 	return true
 
@@ -245,18 +294,20 @@ func mainkan_transisi(pemain: Node2D, id_baru: int, pos_sasaran: Vector2) -> voi
 	pemain.set_physics_process(false)
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	_set_hadap(pemain)
+	# Pemain masuk terus ke mulut tangga/trapdoor (posisi trigger), bukan
+	# bergerak 12 px dari posisi rawak atau bergerak menjauhi tangga bila
+	# sudah berdiri di atas trigger. Jika sudah di mulut, terus fade.
 	var pos_mula: Vector2 = pemain.global_position
-	var arah: Vector2 = global_position - pos_mula
-	if arah.length() < 0.01:
-		arah = Vector2.DOWN if aksi == "turun" else Vector2.UP
-	arah = arah.normalized()
-	var pos_mulut: Vector2 = pos_mula + arah * JARAK_MULUT
-	var tw_masuk := create_tween()
-	tw_masuk.tween_property(pemain, "global_position", pos_mulut, MASA_GERAK_MULUT)
-	await tw_masuk.finished
-	if not is_instance_valid(self) or not is_instance_valid(pemain) or giliran != _giliran:
-		_buka_kunci_input(pemain)
-		return
+	var pos_mulut: Vector2 = global_position
+	if pos_mula.distance_to(pos_mulut) > 0.05:
+		var tw_masuk := create_tween()
+		tw_masuk.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw_masuk.tween_property(pemain, "global_position", pos_mulut, MASA_GERAK_MULUT)
+		await tw_masuk.finished
+		if not is_instance_valid(self) or not is_instance_valid(pemain) or giliran != _giliran:
+			_buka_kunci_input(pemain)
+			return
 	var lapisan := _bina_fade()
 	add_child(lapisan)
 	var rect := lapisan.get_node("Fade") as ColorRect
@@ -268,11 +319,12 @@ func mainkan_transisi(pemain: Node2D, id_baru: int, pos_sasaran: Vector2) -> voi
 			lapisan.queue_free()
 		_buka_kunci_input(pemain)
 		return
-	# Tukar ID lapisan dan posisi di puncak fade.
+	# Tukar ID lapisan, posisi dan hadap di puncak fade.
 	LapisanRef.tetapkan_id(pemain, id_baru)
 	pemain.global_position = pos_sasaran
 	if pemain is CharacterBody2D:
 		(pemain as CharacterBody2D).velocity = Vector2.ZERO
+	_set_hadap(pemain)
 	if pemain.has_method("_selaraskan_visual_dan_kolider"):
 		pemain.call("_selaraskan_visual_dan_kolider")
 	var tw_keluar := create_tween()
