@@ -694,31 +694,41 @@ func _jalan() -> void:
 			and not _kena_badan(badan_dinding, titik_turun.global_position, 32) \
 			and bool(_aqua.call("di_atas_bumbung", titik_naik.global_position)),
 		"N3: TitikNaik (bumbung) dan TitikTurun (lantai bawah) bebas, bukan dalam trigger pintu")
-	var sprite_turun := tangga_bumbung.get_node("SpriteTangga") as Sprite2D
+	var sprite_turun := tangga_bumbung.get_node_or_null("SpriteTangga") as Sprite2D
 	var sprite_naik := tangga_bawah.get_node("SpriteTangga") as Sprite2D
 	_pemain.reset_lapisan_kawasan()
 	_pemain.global_position = tangga_bumbung.global_position
 	tangga_bumbung.call("_process", 0.016)
 	tangga_bawah.call("_process", 0.016)
-	_semak(sprite_turun.visible and not sprite_naik.visible \
-			and sprite_turun.z_index == 50 and sprite_naik.z_index == 5,
-		"N4: ID 0 di bumbung -> hanya trapdoor tangga bumbung kelihatan (z 50 atas bumbung, bawah pemain)")
-	var tex_trap: Texture2D = sprite_turun.texture
-	var saiz_papar: Vector2 = Vector2(tex_trap.get_width(), tex_trap.get_height()) * sprite_turun.scale \
-		if tex_trap != null else Vector2.ZERO
-	var ada_sprite_lain: bool = false
+	var ada_sprite_turun: bool = false
 	for anak_tangga in tangga_bumbung.get_children():
-		if anak_tangga is Sprite2D and anak_tangga != sprite_turun:
-			ada_sprite_lain = true
-	_semak(tex_trap != null and tex_trap.resource_path.ends_with("trapdoor_blend_B.webp") \
-			and saiz_papar.distance_to(Vector2(16.0, 16.0)) <= 0.01 \
-			and sprite_turun.position == Vector2.ZERO and not ada_sprite_lain,
-		"N4b: trapdoor_blend_B.webp 16x16 di trigger TanggaBumbung, tiada visual lama bertindih")
+		if anak_tangga is Sprite2D:
+			ada_sprite_turun = true
+	_semak(sprite_turun == null and not ada_sprite_turun and not sprite_naik.visible \
+			and sprite_naik.z_index == 5,
+		"N4: ID 0 di bumbung -> trapdoor dibakar dalam roof, tiada sprite runtime; cage bawah tersorok")
+	var bumbung_roof := _aqua.get_node_or_null("Bumbung") as Sprite2D
+	var tex_roof: Texture2D = bumbung_roof.texture if bumbung_roof != null else null
+	var saiz_roof: Vector2 = Vector2(tex_roof.get_width(), tex_roof.get_height()) if tex_roof != null else Vector2.ZERO
+	var piksel_trap: Vector2 = tangga_bumbung.position - bumbung_roof.position if bumbung_roof != null else Vector2.INF
+	var img_roof: Image = tex_roof.get_image() if tex_roof != null else null
+	if img_roof != null and img_roof.is_compressed():
+		img_roof.decompress()
+	var baked_ok: bool = false
+	if img_roof != null and img_roof.get_size() == Vector2i(810, 1440):
+		baked_ok = img_roof.get_pixel(431, 1350).get_luminance() < img_roof.get_pixel(431, 1334).get_luminance()
+	_semak(tex_roof != null and tex_roof.resource_path.ends_with("roof_q80.webp") \
+			and saiz_roof.distance_to(Vector2(810.0, 1440.0)) <= 0.01 \
+			and bumbung_roof != null and not bumbung_roof.centered \
+			and bumbung_roof.position.distance_to(Vector2(-128.0, -512.0)) <= 0.01 \
+			and piksel_trap.distance_to(Vector2(431.0, 1350.0)) <= 0.01 \
+			and baked_ok,
+		"N4b: trapdoor dibakar 16x16 di piksel roof (431,1350) = dunia (303,838), tiada sprite runtime")
 	_pemain.tetapkan_id_lapisan_kawasan(1)
 	tangga_bumbung.call("_process", 0.016)
 	tangga_bawah.call("_process", 0.016)
-	_semak(not sprite_turun.visible and sprite_naik.visible,
-		"N5: ID 1 di lantai bawah -> hanya tangga cage lantai bawah kelihatan (z 5 atas lantai, bawah pemain)")
+	_semak(sprite_naik.visible,
+		"N5: ID 1 di lantai bawah -> tangga cage lantai bawah kelihatan (z 5 atas lantai, bawah pemain)")
 	var tex_cage: Texture2D = sprite_naik.texture
 	var saiz_cage_papar: Vector2 = Vector2(tex_cage.get_width(), tex_cage.get_height()) * sprite_naik.scale \
 		if tex_cage != null else Vector2.ZERO
@@ -735,19 +745,18 @@ func _jalan() -> void:
 			and absf(tepi_bracket_x - 321.25) <= 2.0 and not ada_sprite_cage_lain,
 		"N5b: tangga_cage_bawah.webp %.1fx%.1fpx (nisbah aset), bracket rapat dinding kanan (x~%.1f), tiada sprite lama" \
 			% [saiz_cage_papar.x, saiz_cage_papar.y, tepi_bracket_x])
-	var mat_trap := sprite_turun.material as ShaderMaterial
 	var mat_cage := sprite_naik.material as ShaderMaterial
 	var kod_shader := ""
-	if mat_trap != null and mat_trap.shader != null:
-		kod_shader = mat_trap.shader.code
-	_semak(mat_trap != null and mat_cage != null and mat_trap.shader == mat_cage.shader \
+	if mat_cage != null and mat_cage.shader != null:
+		kod_shader = mat_cage.shader.code
+	_semak(sprite_turun == null and mat_cage != null \
 			and kod_shader.contains("hint_screen_texture") and kod_shader.contains("SCREEN_UV") \
 			and kod_shader.contains("multiply") and kod_shader.contains("overlay") \
 			and kod_shader.contains("alpha_feather") and kod_shader.contains("shadow_radius_texel") \
-			and float(mat_trap.get_shader_parameter("bayang_ao")) > 0.0 \
-			and float(mat_trap.get_shader_parameter("multiply_strength")) > 0.0 \
+			and float(mat_cage.get_shader_parameter("bayang_ao")) > 0.0 \
+			and float(mat_cage.get_shader_parameter("multiply_strength")) > 0.0 \
 			and float(mat_cage.get_shader_parameter("alpha_feather_max")) > float(mat_cage.get_shader_parameter("alpha_feather_min")),
-		"N5c: trapdoor + cage guna shader blend sama (screen texture multiply/overlay, AO/bayang, alpha feather)")
+		"N5c: cage bawah kekal guna shader blend sedia ada; trapdoor tiada sprite runtime")
 	_aqua.call("_kemas_kini", 0.05)
 	var cahaya = _aqua.get("lampu_tangga")
 	var cahaya_ok: bool = cahaya != null and is_instance_valid(cahaya) and cahaya is PointLight2D

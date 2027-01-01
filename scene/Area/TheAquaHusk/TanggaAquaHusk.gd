@@ -16,10 +16,7 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 @export var titik_sasaran: NodePath = ^""
 @export var jarak_interaksi: float = 42.0
 
-const TRAPDOOR_BUMBUNG: Texture2D = preload("res://scene/Area/TheAquaHusk/trapdoor_blend_B.webp")
 const TANGGA_BLEND_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/TanggaBlend.gdshader")
-## Saiz paparan trapdoor bumbung (visual sahaja; trigger kekal 44x44).
-const TRAPDOOR_SAIZ: Vector2 = Vector2(16.0, 16.0)
 const TANGGA_CAGE: Texture2D = preload("res://scene/Area/TheAquaHusk/tangga_cage_bawah.webp")
 ## Paparan cage tangga bawah muat dalam kotak 16x16 px, nisbah aset dikekalkan.
 const TANGGA_CAGE_LEBAR: float = 16.0
@@ -79,24 +76,19 @@ func _bina_material_blend() -> ShaderMaterial:
 
 
 func _bina_visual() -> void:
-	# "turun" = trapdoor pandangan atas 16x16 di tengah trigger TanggaBumbung.
+	# "turun" = trapdoor 16x16 sudah dibakar dalam roof_q80.webp; tiada sprite runtime.
 	# "naik" = cage tangga pandangan atas 16x16, bracket rapat dinding kanan.
+	if aksi == "turun":
+		_sprite = null
+		return
 	_sprite = Sprite2D.new()
 	_sprite.name = "SpriteTangga"
-	if aksi == "turun":
-		_sprite.texture = TRAPDOOR_BUMBUNG
-		var saiz_teks: Vector2 = _sprite.texture.get_size()
-		if saiz_teks.x > 0.0 and saiz_teks.y > 0.0:
-			_sprite.scale = Vector2(TRAPDOOR_SAIZ.x / saiz_teks.x, TRAPDOOR_SAIZ.y / saiz_teks.y)
-		_sprite.position = Vector2.ZERO
-		_sprite.z_index = 50
-	else:
-		_sprite.texture = TANGGA_CAGE
-		var saiz_cage: Vector2 = _sprite.texture.get_size()
-		if saiz_cage.x > 0.0:
-			_sprite.scale = Vector2.ONE * (TANGGA_CAGE_LEBAR / saiz_cage.x)
-		_sprite.position = TANGGA_CAGE_OFFSET
-		_sprite.z_index = 5
+	_sprite.texture = TANGGA_CAGE
+	var saiz_cage: Vector2 = _sprite.texture.get_size()
+	if saiz_cage.x > 0.0:
+		_sprite.scale = Vector2.ONE * (TANGGA_CAGE_LEBAR / saiz_cage.x)
+	_sprite.position = TANGGA_CAGE_OFFSET
+	_sprite.z_index = 5
 	_sprite.material = _bina_material_blend()
 	add_child(_sprite)
 
