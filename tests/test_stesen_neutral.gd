@@ -176,6 +176,183 @@ func _dalam_dinding(nod: Node2D, ysc: Node) -> bool:
 	return true
 
 
+const BILIK_MIN_X := -64.0
+const BILIK_MAX_X := 65.0
+const BILIK_MIN_Y := -49.0
+const BILIK_MAX_Y := 57.0
+
+
+func _kumpul_badan(nod: Node, acc: Array) -> void:
+	if nod is Area2D:
+		return
+	if nod is CollisionShape2D:
+		var cs := nod as CollisionShape2D
+		if not cs.disabled and cs.shape != null:
+			var r: Rect2 = cs.shape.get_rect()
+			for sudut in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+				var wp: Vector2 = cs.global_transform * sudut
+				if wp.x < acc[0].x: acc[0].x = wp.x
+				if wp.y < acc[0].y: acc[0].y = wp.y
+				if wp.x > acc[1].x: acc[1].x = wp.x
+				if wp.y > acc[1].y: acc[1].y = wp.y
+				acc[2] = true
+	for anak in nod.get_children():
+		_kumpul_badan(anak, acc)
+
+
+## Rect badan fizikal (CollisionShape2D bukan Area2D trigger) dalam koordinat dunia.
+func _rect_badan(nod: Node) -> Rect2:
+	var acc: Array = [Vector2(INF, INF), Vector2(-INF, -INF), false]
+	_kumpul_badan(nod, acc)
+	if not bool(acc[2]):
+		return Rect2()
+	return Rect2(acc[0], acc[1] - acc[0])
+
+
+func _dalam_kawasan_lantai_bilik(titik: Vector2, ysc: Node) -> bool:
+	var gate := ysc.get_node_or_null("GateWalls") as Node2D
+	if gate == null:
+		return false
+	var l: Vector2 = titik - gate.global_position
+	if l.x < BILIK_MIN_X or l.x > BILIK_MAX_X or l.y < BILIK_MIN_Y or l.y > BILIK_MAX_Y:
+		return false
+	for anak in gate.get_children():
+		if anak is CollisionPolygon2D:
+			if Geometry2D.is_point_in_polygon(l, (anak as CollisionPolygon2D).polygon):
+				return false
+	return true
+
+
+func _badan_dalam_bilik(nod: Node, ysc: Node) -> bool:
+	var r := _rect_badan(nod)
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return false
+	var c := r.get_center()
+	var titik: Array = [
+		r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y),
+		c, Vector2(r.position.x, c.y), Vector2(r.end.x, c.y), Vector2(c.x, r.position.y), Vector2(c.x, r.end.y),
+	]
+	for t in titik:
+		if not _dalam_kawasan_lantai_bilik(t, ysc):
+			return false
+	return true
+
+
+func _ada_pertindihan_rect(a: Rect2, b: Rect2) -> bool:
+	return a.intersects(b)
+
+
+func _rect_trigger(nod: Node) -> Array:
+	var hasil: Array = []
+	for area in nod.find_children("*", "Area2D", true, false):
+		for cs in area.get_children():
+			if cs is CollisionShape2D and not (cs as CollisionShape2D).disabled and (cs as CollisionShape2D).shape is RectangleShape2D:
+				var r: Rect2 = ((cs as CollisionShape2D).shape as RectangleShape2D).get_rect()
+				var gs: Vector2 = (cs as CollisionShape2D).global_scale
+				var ctr: Vector2 = (cs as CollisionShape2D).global_position
+				var w := Rect2(ctr - r.size * gs * 0.5, r.size * gs)
+				hasil.append(w)
+	return hasil
+
+
+func _inverter_tiada_pertindihan(nod: Node, lvl: Node, ysc: Node) -> bool:
+	var r := _rect_badan(nod)
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return false
+	# Badan perabot neutral lain mesti tidak bertindih.
+	for nama in ["Doorway", "ChargingStationNeutral", "SmelterNeutral", "FabricatorNeutral", "KitchenNeutral", "PowerInverterNeutral"]:
+		var lain := ysc.get_node_or_null(nama)
+		if lain == null or lain == nod:
+			continue
+		if _ada_pertindihan_rect(r, _rect_badan(lain)):
+			return false
+		for tr in _rect_trigger(lain):
+			if _ada_pertindihan_rect(r, tr):
+				return false
+	# Tidak bertindih pad spawn (diameter 18 px).
+	var pad := lvl.get_node_or_null("PlatformSpawn") as Node2D
+	if pad != null:
+		var dekat := Vector2(clampf(pad.global_position.x, r.position.x, r.end.x), clampf(pad.global_position.y, r.position.y, r.end.y))
+		if dekat.distance_to(pad.global_position) < 9.0:
+			return false
+	# Tidak bertindih tangga tengah bawah (bukaan dinding bawah x -14.7..18.7).
+	var gate := ysc.get_node_or_null("GateWalls") as Node2D
+	if gate != null:
+		var tangga := Rect2(gate.global_position + Vector2(-14.7, 44.0), Vector2(33.4, 12.7))
+		if _ada_pertindihan_rect(r, tangga):
+			return false
+	return true
+
+
+func _dekat_dinding_bilik(nod: Node, ysc: Node, maks: float = 6.0) -> bool:
+	var gate := ysc.get_node_or_null("GateWalls") as Node2D
+	var r := _rect_badan(nod)
+	if gate == null or r.size.x <= 0.0 or r.size.y <= 0.0:
+		return false
+	var c := r.get_center()
+	var calon: Array = [
+		Vector2(c.x, r.end.y + maks), Vector2(c.x, r.position.y - maks),
+		Vector2(r.position.x - maks, c.y), Vector2(r.end.x + maks, c.y),
+	]
+	for t in calon:
+		var l: Vector2 = t - gate.global_position
+		for anak in gate.get_children():
+			if anak is CollisionPolygon2D and Geometry2D.is_point_in_polygon(l, (anak as CollisionPolygon2D).polygon):
+				return true
+	return false
+
+
+func _ada_body_fizik(lvl: Node, titik: Vector2) -> bool:
+	var space: PhysicsDirectSpaceState2D = lvl.get_world_2d().direct_space_state
+	var q := PhysicsPointQueryParameters2D.new()
+	q.position = titik
+	q.collide_with_areas = false
+	q.collide_with_bodies = true
+	for h in space.intersect_point(q, 16):
+		var c = h.get("collider")
+		if c == null or not is_instance_valid(c):
+			continue
+		if c is CharacterBody2D or (c is Node and (c as Node).is_in_group("Player")):
+			continue
+		return true
+	return false
+
+
+func _tengah_lapang(lvl: Node, ysc: Node) -> bool:
+	var tengah := Rect2(132.0, 190.0, 18.0, 86.0)
+	for nama in ["ChargingStationNeutral", "SmelterNeutral", "FabricatorNeutral", "KitchenNeutral", "PowerInverterNeutral"]:
+		var n := ysc.get_node_or_null(nama)
+		if n != null and _ada_pertindihan_rect(_rect_badan(n), tengah):
+			return false
+	for y in range(196, 273, 4):
+		for x in [137.0, 141.0, 145.0]:
+			if _ada_body_fizik(lvl, Vector2(x, float(y))):
+				return false
+	return true
+
+
+func _boleh_didekati_pemain(lvl: Node, nod: Node) -> bool:
+	var r := _rect_badan(nod)
+	if r.size.x <= 0.0 or r.size.y <= 0.0:
+		return false
+	var kiri := int(floor(r.position.x - 24.0))
+	var kanan := int(ceil(r.end.x + 24.0))
+	var atas := int(floor(r.position.y - 24.0))
+	var bawah := int(ceil(r.end.y + 24.0))
+	for y in range(atas, bawah + 1, 3):
+		for x in range(kiri, kanan + 1, 3):
+			var t := Vector2(float(x), float(y))
+			var rujuk := Vector2(clampf(t.x, r.position.x, r.end.x), clampf(t.y, r.position.y, r.end.y))
+			if t.distance_to(rujuk) <= 24.0 and _dalam_kawasan_lantai_bilik(t, lvl.get_node("Y_Sort_Container")) and not _ada_body_fizik(lvl, t):
+				return true
+	return false
+
+
+func _laluan_inverter_sah(lvl: Node, ysc: Node, nod: Node) -> bool:
+	return nod != null and _badan_dalam_bilik(nod, ysc) and _inverter_tiada_pertindihan(nod, lvl, ysc) \
+		and _dekat_dinding_bilik(nod, ysc) and _tengah_lapang(lvl, ysc) and _boleh_didekati_pemain(lvl, nod)
+
+
 func _uji_sp() -> void:
 	PowerGridRef.reset()
 	_level = LEVEL_SCENE.instantiate()
@@ -186,8 +363,10 @@ func _uji_sp() -> void:
 	var fab: Node = ysc.get_node_or_null("FabricatorNeutral") if ysc != null else null
 	var kitchen: Node = ysc.get_node_or_null("KitchenNeutral") if ysc != null else null
 	var smelter: Node = ysc.get_node_or_null("SmelterNeutral") if ysc != null else null
-	_semak(fab != null and kitchen != null and smelter != null,
-		"SP1: FabricatorNeutral, KitchenNeutral dan SmelterNeutral ada bawah Y_Sort_Container")
+	var inv: Node = ysc.get_node_or_null("PowerInverterNeutral") if ysc != null else null
+	var cas: Node = ysc.get_node_or_null("ChargingStationNeutral") if ysc != null else null
+	_semak(fab != null and kitchen != null and smelter != null and inv != null and cas != null,
+		"SP1: FabricatorNeutral, KitchenNeutral, SmelterNeutral, ChargingStationNeutral dan PowerInverterNeutral ada bawah Y_Sort_Container")
 
 	# Penempatan: dalam The Gate, tiada pertindihan dinding/pintu/perabot lain.
 	if fab != null and kitchen != null:
@@ -196,6 +375,39 @@ func _uji_sp() -> void:
 			"SP2: penempatan FabricatorNeutral dan KitchenNeutral lapang, tiada pertindihan collision")
 		_semak(_dalam_dinding(fab, ysc) and _dalam_dinding(kitchen, ysc),
 			"SP3: kedua-dua stesen berada dalam ruang dalam The Gate, bukan dalam dinding")
+		var semua_dalam: bool = true
+		var diluar: Array = []
+		for nama in ["ChargingStationNeutral", "KitchenNeutral", "SmelterNeutral", "FabricatorNeutral", "PowerInverterNeutral"]:
+			var n := ysc.get_node_or_null(nama)
+			if n == null or not _badan_dalam_bilik(n, ysc):
+				semua_dalam = false
+				diluar.append(nama)
+		_semak(semua_dalam,
+			"SP3a: semua perabot neutral dalam bilik Gate berada dalam kawasan lantai dalam dinding (%s)" % str(diluar))
+	if inv != null and inv is Node2D:
+		var pos_inv: Vector2 = (inv as Node2D).global_position
+		_semak(_badan_dalam_bilik(inv, ysc),
+			"SP3b: PowerInverterNeutral di (%.0f, %.0f) berada dalam kawasan lantai bilik Gate" % [pos_inv.x, pos_inv.y])
+		_semak(_inverter_tiada_pertindihan(inv, _level, ysc),
+			"SP3c: PowerInverterNeutral tiada pertindihan dinding, perabot lain, trigger, pad atau tangga")
+		_semak(_dekat_dinding_bilik(inv, ysc),
+			"SP3d: PowerInverterNeutral rapat ke dinding/sudut bilik Gate")
+		_semak(_tengah_lapang(_level, ysc),
+			"SP3e: ruang tengah dari doorway ke pad dan tangga lapang")
+		_semak(_boleh_didekati_pemain(_level, inv),
+			"SP3f: PowerInverterNeutral boleh didekati pemain dari lantai bilik")
+		# Regresi: posisi lama (100,334) di luar pagar dinding mesti ditolak.
+		var pos_asal: Vector2 = (inv as Node2D).global_position
+		(inv as Node2D).global_position = Vector2(100, 334)
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		_semak(not _badan_dalam_bilik(inv, ysc) and not _laluan_inverter_sah(_level, ysc, inv),
+			"SP3g: semakan menolak posisi lama PowerInverterNeutral (100,334) di luar dinding")
+		(inv as Node2D).global_position = pos_asal
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		_semak(_laluan_inverter_sah(_level, ysc, inv),
+			"SP3h: PowerInverterNeutral lulus semua semakan penempatan sebenar")
 		var jarak: float = (fab as Node2D).global_position.distance_to((kitchen as Node2D).global_position)
 		_semak(jarak > 30.0, "SP4: jarak antara kedua stesen %.1f px (>30)" % jarak)
 		var state_level: SceneState = LEVEL_SCENE.get_state()
