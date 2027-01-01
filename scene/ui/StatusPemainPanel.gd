@@ -33,6 +33,7 @@ var nilai_health: Label = null
 var nilai_hunger: Label = null
 var nilai_thirsty: Label = null
 var nilai_oxygen: Label = null
+var label_o2_supply: Label = null
 var ikon_health: TextureRect = null
 var ikon_hunger: TextureRect = null
 var ikon_thirsty: TextureRect = null
@@ -132,6 +133,18 @@ func _bina_bar(id: String, nama: String, ikon: Texture2D, warna: Color) -> void:
 			panah_hunger = panah
 		else:
 			panah_thirsty = panah
+
+	if id == "oxygen":
+		var penanda := Label.new()
+		penanda.name = "Label_O2Supply"
+		penanda.text = "O2 SUPPLY"
+		penanda.add_theme_font_size_override("font_size", 5)
+		penanda.add_theme_color_override("font_color", Color(0.55, 1.0, 0.9, 1.0))
+		penanda.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		penanda.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		penanda.visible = false
+		atas.add_child(penanda)
+		label_o2_supply = penanda
 
 	var label_nilai := Label.new()
 	label_nilai.name = "Nilai_%s" % id.capitalize()
@@ -328,6 +341,15 @@ func _kemas_kini_nilai() -> void:
 	_set_nilai(bar_hunger, nilai_hunger, hunger, maks_status)
 	_set_nilai(bar_thirsty, nilai_thirsty, thirsty, maks_status)
 	_set_nilai(bar_oxygen, nilai_oxygen, oxygen, maks_oxygen)
+	if label_o2_supply != null:
+		var aktif_o2: bool = false
+		if pemain != null and is_instance_valid(pemain) and pemain is Node2D:
+			var status_p: Node = pemain.get_node_or_null("StatusPemain")
+			if NetworkManager.aktif and status_p != null and "o2_supply_aktif" in status_p:
+				aktif_o2 = bool(status_p.get("o2_supply_aktif"))
+			else:
+				aktif_o2 = StatusPemainRef.dalam_rangkaian_oksigen((pemain as Node2D).global_position, pemain)
+		label_o2_supply.visible = aktif_o2
 	if panah_hunger != null:
 		panah_hunger.visible = pulih_hunger > 0.0001
 	if panah_thirsty != null:

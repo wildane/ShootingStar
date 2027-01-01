@@ -16,6 +16,7 @@
 [ext_resource type="Texture2D" path="res://scene/level_3/build_system/smelter/smelter_sprite.png" id="70_smel"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/smelter.gd" id="71_smel"]
 [ext_resource type="Script" uid="uid://beflntar2msst" path="res://scene/level_3/build_system/BuildButton.gd" id="14_rnch0"]
+[ext_resource type="Texture2D" path="res://scene/ui/oxygen.svg" id="99_oxygen"]
 [ext_resource type="Script" path="res://scene/level_3/build_system/ChargingStation/charging_station.gd" id="40_cs"]
 [ext_resource type="Texture2D" path="res://scene/level_3/build_system/ChargingStation/ChargingStation.png" id="41_cs"]
 [ext_resource type="Texture2D" uid="uid://ccrv5i42dn76h" path="res://scene/level_3/build_system/SolarModule/Image_43.png" id="15_ad8n0"]
@@ -357,6 +358,17 @@ flat = true
 icon_alignment = 1
 expand_icon = true
 script = ExtResource("49_kilang")
+
+[node name="OxygenDiffuserButton" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer/BuildSystem/HBoxContainer/ItemsPanel/MarginContainer/HBoxContainer"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+icon = ExtResource("99_oxygen")
+flat = true
+icon_alignment = 1
+expand_icon = true
+script = ExtResource("14_rnch0")
+PREVIEW = "res://scene/level_3/build_system/OxygenDiffuser/OxygenDiffuserPreview.tscn"
+ACTUAL = "res://scene/level_3/build_system/OxygenDiffuser/OxygenDiffuserActual.tscn"
 
 
 [node name="ButangThreat" type="Button" parent="CanvasLayer/MarginContainer/VBoxContainer"]

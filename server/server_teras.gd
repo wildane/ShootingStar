@@ -34,6 +34,7 @@ const JARAK_POWER := 0.2
 const SCENE_DUNIA := "res://scene/level_3/level_3.tscn"
 const RepairStrukturRef := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const InverterActualRef := preload("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.gd")
+const OxygenDiffuserActualRef := preload("res://scene/level_3/build_system/OxygenDiffuser/OxygenDiffuserActual.gd")
 const SolarActualRef := preload("res://scene/level_3/build_system/SolarModule/SolarModuleActual.gd")
 const PowerGrid := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const ChargingStationActualRef := preload("res://scene/level_3/build_system/ChargingStation/ChargingStationActual.gd")

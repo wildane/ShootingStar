@@ -93,6 +93,7 @@ func _vital_untuk(email: String) -> Dictionary:
 		"hunger": float(v["hunger"]), "thirsty": float(v["thirsty"]),
 		"oxygen": float(v.get("oxygen", 100.0)),
 		"baki_oxygen": float(v.get("baki_oxygen", 0.0)),
+		"o2_supply": _o2_supply_email(email),
 		"pulih_hunger": float(v.get("pulih_hunger", 0.0)),
 		"pulih_thirsty": float(v.get("pulih_thirsty", 0.0)),
 		"berat": berat, "berat_had": had_berat,
@@ -100,6 +101,20 @@ func _vital_untuk(email: String) -> Dictionary:
 		"masa": int(v.get("masa", 0)),
 		"baki_mati": _baki_mati_vital(v),
 	}
+
+func _o2_supply_email(email: String) -> bool:
+	for id_k in _klien.keys():
+		if _email_klien(int(id_k)) == email:
+			var klien: Dictionary = _klien[id_k]
+			if bool(klien.get("siap", false)) and not bool(klien.get("putus", false)):
+				return _klien_dalam_rangkaian_oksigen(klien)
+	return false
+
+func _klien_dalam_rangkaian_oksigen(klien: Dictionary) -> bool:
+	if not bool(klien.get("pos_dihantar", false)):
+		return false
+	var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+	return StatusPemainRef.dalam_rangkaian_oksigen(pos, _dunia)
 
 func _baki_mati_vital(v: Dictionary) -> float:
 	if not bool(v.get("mati", false)):
@@ -133,13 +148,16 @@ func _vital_kirim_bila_berubah(id: int, v: Dictionary) -> void:
 	var hunger_lama := float(klien.get("vital_hunger", -999.0))
 	var thirsty_lama := float(klien.get("vital_thirsty", -999.0))
 	var oxygen_lama := float(klien.get("vital_oxygen", -999.0))
+	var o2_lama := bool(klien.get("vital_o2_supply", false))
+	var o2_baru := _klien_dalam_rangkaian_oksigen(klien)
 	# Hunger/thirsty dihantar lebih kerap semasa berubah supaya bar klien ikut
 	# pemulihan beransur yang dikira server (kadar tetap, bukan setiap tick).
 	var perlu := baru - lama >= int(JARAK_VITAL * 1000.0) \
 		or absf(float(v["tenaga"]) - tenaga_lama) >= 0.05 or int(v["hp"]) != hp_lama \
 		or absf(float(v["hunger"]) - hunger_lama) >= 0.5 \
 		or absf(float(v["thirsty"]) - thirsty_lama) >= 0.5 \
-		or absf(float(v.get("oxygen", 100.0)) - oxygen_lama) >= 0.5
+		or absf(float(v.get("oxygen", 100.0)) - oxygen_lama) >= 0.5 \
+		or o2_baru != o2_lama
 	if perlu:
 		klien["vital_masa"] = baru
 		klien["vital_tenaga"] = float(v["tenaga"])
@@ -147,6 +165,7 @@ func _vital_kirim_bila_berubah(id: int, v: Dictionary) -> void:
 		klien["vital_hunger"] = float(v["hunger"])
 		klien["vital_thirsty"] = float(v["thirsty"])
 		klien["vital_oxygen"] = float(v.get("oxygen", 100.0))
+		klien["vital_o2_supply"] = o2_baru
 		_hantar(id, {"type": "vital", "vital": _vital_untuk(str(klien.get("email", "")))})
 
 ## Kadar cas tenaga untuk satu klien (sama dengan EnergyComponent._kira_kadar_cas).
@@ -251,6 +270,10 @@ func _oxygen_mengisi_klien(klien: Dictionary) -> bool:
 		peta["head"] = StatusPemainRef.ID_HELMET_AURORA
 	if not peta.has("body") and (topeng & EquipAuroraRef.bit_slot("body")) != 0:
 		peta["body"] = StatusPemainRef.ID_BADAN_AURORA
+	if bool(klien.get("pos_dihantar", false)):
+		var pos: Vector2 = klien.get("pos", Vector2.ZERO)
+		if StatusPemainRef.dalam_rangkaian_oksigen(pos, _dunia):
+			return true
 	return StatusPemainRef.perlindungan_oxygen_peta(peta, klien.get("peralatan_dura", {}))
 
 ## Mod debug bot: vital penuh dan stabil, tiada lapar/dahaga/oksigen/tenaga terganggu.
@@ -1192,7 +1215,8 @@ func _tick_suit_dura_klien(id: int, delta: float) -> void:
 	var klien: Dictionary = _klien[id]
 	var peralatan = klien.get("peralatan", {})
 	var dipakai: bool = typeof(peralatan) == TYPE_DICTIONARY \
-		and str((peralatan as Dictionary).get("body", "")) == DurabilityRef.ID_SUIT
+		and str((peralatan as Dictionary).get("body", "")) == DurabilityRef.ID_SUIT \
+		and not _klien_dalam_rangkaian_oksigen(klien)
 	var hasil: Dictionary = DurabilityRef.langkah_masa_suit(
 		float(klien.get("masa_suit_dura", 0.0)), delta, dipakai)
 	klien["masa_suit_dura"] = float(hasil["masa"])
@@ -1216,7 +1240,8 @@ func _tick_helmet_dura_klien(id: int, delta: float) -> void:
 	var klien: Dictionary = _klien[id]
 	var peralatan = klien.get("peralatan", {})
 	var dipakai: bool = typeof(peralatan) == TYPE_DICTIONARY \
-		and str((peralatan as Dictionary).get("head", "")) == DurabilityRef.ID_HELMET
+		and str((peralatan as Dictionary).get("head", "")) == DurabilityRef.ID_HELMET \
+		and not _klien_dalam_rangkaian_oksigen(klien)
 	var hasil: Dictionary = DurabilityRef.langkah_masa_helmet(
 		float(klien.get("masa_helmet_dura", 0.0)), delta, dipakai)
 	klien["masa_helmet_dura"] = float(hasil["masa"])

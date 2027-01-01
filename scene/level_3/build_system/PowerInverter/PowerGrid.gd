@@ -19,6 +19,8 @@ const BAJET_MS_DEFAULT: float = 4.0
 static var _inverters: Array = []          # Array[Node2D]
 static var _solar: Array = []              # Array[Node2D]
 static var _perabot: Array = []            # Array[Node2D] (power consumers)
+static var _diffusers: Array = []          # Array[Node2D] (oxygen diffusers)
+static var _sel_oksigen: Dictionary = {}   # Vector2i -> true (tiles with O2 supply)
 
 # Keadaan dirty/coalesce.
 static var _kotor: bool = true
@@ -45,6 +47,8 @@ static func _nod_sah(nod: Node) -> bool:
 	return nod != null and is_instance_valid(nod) and not nod.is_queued_for_deletion() and nod.is_inside_tree()
 
 static func reset() -> void:
+	_diffusers.clear()
+	_sel_oksigen.clear()
 	_inverters.clear()
 	_solar.clear()
 	_perabot.clear()
@@ -95,6 +99,81 @@ static func nyahdaftar_solar(nod: Node2D) -> void:
 		return
 	_padam_dari_array(_solar, nod)
 	tanda_kotor_semua("nyahdaftar_solar")
+
+static func daftar_diffuser(nod: Node2D) -> void:
+	if nod == null or _diffusers.find(nod) >= 0:
+		return
+	_diffusers.append(nod)
+	tanda_kotor_semua("daftar_diffuser")
+
+static func nyahdaftar_diffuser(nod: Node2D) -> void:
+	if nod == null:
+		return
+	_padam_dari_array(_diffusers, nod)
+	tanda_kotor_semua("nyahdaftar_diffuser")
+
+static func _kumpul_diffuser(tree: SceneTree) -> Array:
+	if tree == null:
+		return []
+	var hasil: Array = []
+	var dilihat: Dictionary = {}
+	for d in _diffusers:
+		if _nod_sah(d) and not dilihat.has(d.get_instance_id()):
+			dilihat[d.get_instance_id()] = true
+			hasil.append(d)
+	for n in tree.get_nodes_in_group("OxygenDiffuser"):
+		if _nod_sah(n) and n is Node2D and not dilihat.has(n.get_instance_id()):
+			dilihat[n.get_instance_id()] = true
+			hasil.append(n)
+	return hasil
+
+static func _komponen_pos(pos: Vector2, grid: Node, komponen: Dictionary, zon_info: Array) -> int:
+	if grid == null:
+		return -1
+	var sel := _sel_grid(grid, pos)
+	var komp := int(komponen.get(sel, -1))
+	if komp >= 0:
+		return komp
+	for info in zon_info:
+		if (info["rect"] as Rect2).has_point(pos):
+			return int(info["komp"])
+	return -1
+
+static func _kira_sel_oksigen(tree: SceneTree, grid: Node, komponen: Dictionary, zon_info: Array) -> Dictionary:
+	var hasil: Dictionary = {}
+	var komp_aktif: Dictionary = {}
+	for d in _kumpul_diffuser(tree):
+		if not _nod_sah(d):
+			continue
+		var komp := _komponen_pos((d as Node2D).global_position, grid, komponen, zon_info)
+		if komp >= 0:
+			komp_aktif[komp] = true
+	if komp_aktif.is_empty():
+		return hasil
+	for sel in komponen.keys():
+		if komp_aktif.has(int(komponen[sel])):
+			hasil[sel] = true
+	return hasil
+
+static func _pastikan_oksigen_terkini(tree: SceneTree) -> void:
+	if tree != null and (_kotor or _perlu_kira_segera):
+		proses(tree)
+
+static func sel_oksigen_aktif(tree: SceneTree) -> Dictionary:
+	_pastikan_oksigen_terkini(tree)
+	return _sel_oksigen
+
+## True bila posisi berada atas tile BuildGrid dalam jaringan yang ada Oxygen Diffuser.
+static func kedudukan_dalam_oksigen(pos: Vector2, tree: SceneTree) -> bool:
+	if tree == null:
+		return false
+	_pastikan_oksigen_terkini(tree)
+	if _sel_oksigen.is_empty():
+		return false
+	var grid := _get_build_grid(tree)
+	if grid == null:
+		return false
+	return _sel_oksigen.has(_sel_grid(grid, pos))
 
 static func daftar_perabot(nod: Node2D) -> void:
 	if nod == null or _perabot.find(nod) >= 0:
@@ -404,6 +483,7 @@ static func proses(tree: SceneTree, paksa: bool = false, faktor_gunaan: float = 
 		tile = grid._tile
 	var komponen := _bina_komponen(tile)
 	var zon_info := _senarai_zon(tree, grid, komponen, tile)
+	_sel_oksigen = _kira_sel_oksigen(tree, grid, komponen, zon_info)
 
 	# Reset paparan inverter dahulu; akan dikemas kini mengikut rangkaian.
 	for inv: Node2D in inverters:

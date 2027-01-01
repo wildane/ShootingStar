@@ -1,7 +1,7 @@
 extends Node2D
 
 ## Ujian headless revamp perabot Shooting Star:
-## - footprint grid 16px untuk 11 perabot (preview + siap), 5 stesen 2x2 32x32
+## - footprint grid 16px untuk 12 perabot (preview + siap), 5 stesen 2x2 32x32
 ## - trigger lebih besar daripada body (+4px/+8px setiap sisi), tidak dikira overlap
 ## - snap tengah footprint, rotate 90° ikut jam (0/90/180/270)
 ## - neutral kekal saiz asal, tiada grid/trigger/rotate
@@ -99,13 +99,14 @@ func _uji_jadual() -> void:
 		"upgrade": [Vector2(32, 32), Vector2i(2, 2), "horizontal"],
 		"research": [Vector2(32, 32), Vector2i(2, 2), "horizontal"],
 		"charging": [Vector2(16, 32), Vector2i(2, 1), "vertical"],
+		"oxygen_diffuser": [Vector2(16, 32), Vector2i(2, 1), "vertical"],
 		"inverter": [Vector2(16, 32), Vector2i(2, 1), "vertical"],
 		"solar": [Vector2(16, 32), Vector2i(2, 1), "vertical"],
 		"storage": [Vector2(32, 32), Vector2i(2, 2), "kekal"],
 		"turret": [Vector2(16, 16), Vector2i(1, 1), "kekal"],
 		"factory": [Vector2(128, 128), Vector2i(8, 8), "kekal"],
 	}
-	_semak(JADUAL.DATA.size() == 11, "J1: jadual ada 11 perabot (%d)" % JADUAL.DATA.size())
+	_semak(JADUAL.DATA.size() == 12, "J1: jadual ada 12 perabot (%d)" % JADUAL.DATA.size())
 	for kunci in jangka.keys():
 		var j = jangka[kunci]
 		var d: Dictionary = JADUAL.data(str(kunci))
@@ -116,7 +117,7 @@ func _uji_jadual() -> void:
 		"smelter": Vector2(40, 40), "fabricator": Vector2(40, 40),
 		"kitchen": Vector2(40, 40), "upgrade": Vector2(40, 40),
 		"research": Vector2(40, 40), "charging": Vector2(32, 48),
-		"inverter": Vector2(32, 48), "solar": Vector2(32, 48),
+		"inverter": Vector2(32, 48), "oxygen_diffuser": Vector2(24, 40), "solar": Vector2(32, 48),
 		"storage": Vector2(40, 40), "turret": Vector2(24, 24),
 		"factory": Vector2(128, 128),
 	}

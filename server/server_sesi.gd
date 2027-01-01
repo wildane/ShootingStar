@@ -86,6 +86,8 @@ func _ready() -> void:
 		_grid_cetak_terakhir = JSON.stringify(_g0.call("dapatkan_data_save"))
 	_muat_inverter()
 	_muat_plan()
+	_muat_diffuser()
+	_muat_diffuser_plan()
 	_muat_solar()
 	_muat_solar_plan()
 	_muat_smelter_pemain()
@@ -1101,6 +1103,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_bina_mula(id, data)
 		"perabot_putar":
 			_perabot_putar(id, data)
+		"oxygen_diffuser_plan":
+			_oxygen_diffuser_plan(id, data)
+		"oxygen_diffuser_plan_hapus":
+			_oxygen_diffuser_plan_hapus(id, data)
+		"oxygen_diffuser_bina":
+			_oxygen_diffuser_bina(id, data)
+		"oxygen_diffuser_demolish":
+			_oxygen_diffuser_demolish(id, data)
 		"inverter_demolish":
 			_inverter_demolish(id, data)
 		"inverter_bina":
@@ -1546,6 +1556,8 @@ func _exit_tree() -> void:
 	_simpan_grid()
 	_simpan_inverter()
 	_simpan_plan()
+	_simpan_diffuser()
+	_simpan_diffuser_plan()
 	_simpan_solar()
 	_simpan_solar_plan()
 	_simpan_charging_station()

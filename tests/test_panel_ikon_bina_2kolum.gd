@@ -1,7 +1,7 @@
 extends Node2D
 
 ## Ujian headless panel ikon perabot BuildSystem (HUD kiri atas):
-## - 11 ikon disusun 2 kolum, ikut urutan asal (2 setiap baris).
+## - 12 ikon disusun 2 kolum, ikut urutan asal (2 setiap baris).
 ## - Butang HUD kiri (tukul, threat, rumah) turun bawah HUD atas
 ##   (Weight/HP/tenaga).
 ## - Panel keluar di kanan ikon tukul, sebaris dengannya, dan tidak bertindih
@@ -17,11 +17,11 @@ const URUTAN: Array[String] = [
 	"ResearchTableButton", "FabricatorButton", "UpgradeStationButton",
 	"SmelterButton", "KitchenTableButton", "SolarModuleButton",
 	"PowerInverterButton", "ChargingStationButton", "TurretButton",
-	"StorageButton", "SpaceFactoryButton",
+	"StorageButton", "SpaceFactoryButton", "OxygenDiffuserButton",
 ]
 const NAMA: Array[String] = [
 	"Research", "Fabricator", "Upgrade", "Smelter", "Kitchen", "Solar",
-	"Inverter", "Charger", "Turret", "Storage", "Factory",
+	"Inverter", "Charger", "Turret", "Storage", "Factory", "Oxygen",
 ]
 
 var lulus: bool = true
@@ -78,11 +78,11 @@ func _uji_skrin(tag: String, saiz_tetingkap: Vector2i, inset: float) -> void:
 		await _tunggu(40)
 		return
 
-	# 1) Susunan 2 kolum, 11 item ikut urutan asal.
+	# 1) Susunan 2 kolum, 12 item ikut urutan asal.
 	_semak(grid.columns == 2, "%s: GridContainer guna 2 kolum (columns=%d)" % [tag, grid.columns])
-	_semak(grid.get_child_count() == 11,
-		"%s: 11 item ikon kekal (bilangan=%d)" % [tag, grid.get_child_count()])
-	var susunan_ok: bool = grid.get_child_count() == 11
+	_semak(grid.get_child_count() == 12,
+		"%s: 12 item ikon kekal (bilangan=%d)" % [tag, grid.get_child_count()])
+	var susunan_ok: bool = grid.get_child_count() == 12
 	var gaya_ok: bool = true
 	for i in grid.get_child_count():
 		var bekas: Node = grid.get_child(i)

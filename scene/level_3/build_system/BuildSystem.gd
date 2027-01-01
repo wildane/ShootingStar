@@ -44,6 +44,7 @@ const NAMA_IKON: Dictionary = {
 	"KitchenTableButton": "Kitchen",
 	"SolarModuleButton": "Solar",
 	"PowerInverterButton": "Inverter",
+	"OxygenDiffuserButton": "Oxygen",
 	"ChargingStationButton": "Charger",
 	"TurretButton": "Turret",
 	"StorageButton": "Storage",

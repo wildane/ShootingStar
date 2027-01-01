@@ -32,6 +32,7 @@ const RADIUS_OXYGEN_ANT: float = 1700.0
 const RADIUS_OXYGEN_BEE: float = 700.0
 const ID_HELMET_AURORA: String = "item_0039"
 const ID_BADAN_AURORA: String = "item_0038"
+const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 ## Pemulihan makanan/minuman beransur: 3 mata bar sesaat. Satu ikan masak
@@ -148,6 +149,7 @@ const SCENE_MAKANAN_BASI: String = "res://scene/Item/0036SpoiledFood/0036Spoiled
 var hunger: float = 100.0
 var thirsty: float = 100.0
 var oxygen: float = 100.0
+var o2_supply_aktif: bool = false
 var _baki_oxygen: float = 0.0
 ## Timer amaran "Can't breathe"; -1 = belum aktif (bukan menyusut).
 var _masa_amaran_nafas: float = -1.0
@@ -871,8 +873,19 @@ static func perlindungan_oxygen_peta(peralatan, dura) -> bool:
 
 ## True bila posisi berada dalam kawasan beroksigen: sekitar The Gate,
 ## Ant Island atau Bee Biome. Zon dikenal pasti dari pokok dunia (SP dan server MP).
+## True bila posisi berada atas tile jaringan grid yang mempunyai Oxygen Diffuser.
+static func dalam_rangkaian_oksigen(pos: Vector2, dunia: Node) -> bool:
+	if dunia == null or not is_instance_valid(dunia):
+		return false
+	var pokok := dunia.get_tree()
+	if pokok == null:
+		return false
+	return PowerGridRef.kedudukan_dalam_oksigen(pos, pokok)
+
 static func kawasan_beroksigen(pos: Vector2, dunia: Node) -> bool:
 	if kawasan_selamat_oxygen(pos, dunia):
+		return true
+	if dalam_rangkaian_oksigen(pos, dunia):
 		return true
 	if dunia == null or not is_instance_valid(dunia):
 		return false
@@ -920,11 +933,20 @@ func _mengisi_oxygen() -> bool:
 	var pemain: Node = get_parent()
 	if pemain == null or not is_instance_valid(pemain):
 		return false
+	if _dalam_rangkaian_oksigen_pemain():
+		return true
 	return perlindungan_oxygen_berdura(
 		EquipAuroraRef.item_slot(pemain, "head"),
 		EquipAuroraRef.item_slot(pemain, "body"),
 		EquipAuroraRef.dura_slot(pemain, "head"),
 		EquipAuroraRef.dura_slot(pemain, "body"))
+
+func _dalam_rangkaian_oksigen_pemain() -> bool:
+	var pemain: Node = get_parent()
+	if pemain == null or not is_instance_valid(pemain) or not (pemain is Node2D):
+		return false
+	return dalam_rangkaian_oksigen((pemain as Node2D).global_position,
+		_dunia_untuk_pemain(pemain))
 
 func _process(delta: float) -> void:
 	if rangkaian:
@@ -1020,7 +1042,8 @@ func _kemas_kini_suit_dura(delta: float) -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		_masa_suit_dura = 0.0
 		return
-	var dipakai: bool = EquipAuroraRef.item_slot(pemain, "body") == ID_BADAN_AURORA
+	var dipakai: bool = EquipAuroraRef.item_slot(pemain, "body") == ID_BADAN_AURORA \
+		and not _dalam_rangkaian_oksigen_pemain()
 	var hasil: Dictionary = DurabilityRef.langkah_masa_suit(_masa_suit_dura, delta, dipakai)
 	_masa_suit_dura = float(hasil["masa"])
 	var n: int = int(hasil["susut"])
@@ -1038,7 +1061,8 @@ func _kemas_kini_helmet_dura(delta: float) -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		_masa_helmet_dura = 0.0
 		return
-	var dipakai: bool = EquipAuroraRef.item_slot(pemain, "head") == ID_HELMET_AURORA
+	var dipakai: bool = EquipAuroraRef.item_slot(pemain, "head") == ID_HELMET_AURORA \
+		and not _dalam_rangkaian_oksigen_pemain()
 	var hasil: Dictionary = DurabilityRef.langkah_masa_helmet(_masa_helmet_dura, delta, dipakai)
 	_masa_helmet_dura = float(hasil["masa"])
 	var n: int = int(hasil["susut"])

@@ -2897,6 +2897,18 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "smelter_plan_hapus":
 		_main_kesan_smelter_plan_hapus(data)
 		return
+	if jenis == "oxygen_diffuser_plan":
+		_main_kesan_oxygen_diffuser_plan(data)
+		return
+	if jenis == "oxygen_diffuser_plan_hapus":
+		_main_kesan_oxygen_diffuser_plan_hapus(data)
+		return
+	if jenis == "oxygen_diffuser_bina":
+		_main_kesan_oxygen_diffuser_bina(data)
+		return
+	if jenis == "oxygen_diffuser_hapus":
+		_main_kesan_oxygen_diffuser_hapus(data)
+		return
 	if jenis == "charging_station_plan":
 		_main_kesan_charging_station_plan(data)
 		return
@@ -6101,6 +6113,8 @@ func _pakai_vital() -> void:
 			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)),
 			float(vital.get("oxygen", float(sp.get("oxygen")))),
 			float(vital.get("baki_oxygen", -1.0)))
+		if "o2_supply_aktif" in sp:
+			sp.set("o2_supply_aktif", bool(vital.get("o2_supply", false)))
 	print("[Multiplayer] HP/tenaga server dipakai: hp=%d tenaga=%.1f" % [
 		int(vital.get("hp", 0)), float(vital.get("tenaga", 0.0))])
 
@@ -6219,6 +6233,8 @@ func _on_vital_update(vital) -> void:
 			float(vital.get("pulih_hunger", 0.0)), float(vital.get("pulih_thirsty", 0.0)),
 			float(vital.get("oxygen", float(sp.get("oxygen")))),
 			float(vital.get("baki_oxygen", -1.0)))
+		if "o2_supply_aktif" in sp:
+			sp.set("o2_supply_aktif", bool(vital.get("o2_supply", false)))
 	_vital_dipaka = true
 
 ## Hantar tindakan/tolakan HP-tenaga ke server. Server yang sahkan.
@@ -6381,7 +6397,7 @@ func _bersihkan_state_server_klien() -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var laluan_r := _laluan_rancangan(r)
-		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage") or laluan_r.contains("Turret") or laluan_r.contains("ResearchTable") or laluan_r.contains("SpaceFactory"):
+		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage") or laluan_r.contains("Turret") or laluan_r.contains("ResearchTable") or laluan_r.contains("SpaceFactory") or laluan_r.contains("OxygenDiffuser"):
 			r.queue_free()
 	# Buang inverter/solar yang pernah dispawn oleh server (akan diganti oleh snapshot).
 	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
@@ -6452,6 +6468,13 @@ func _bersihkan_state_server_klien() -> void:
 		var lr := _laluan_rancangan(r)
 		if lr.contains("ChargingStation") or lr.contains("Fabricator") or lr.contains("Storage") or lr.contains("Turret") or lr.contains("ResearchTable"):
 			r.queue_free()
+	for od in get_tree().get_nodes_in_group("OxygenDiffuser"):
+		if not is_instance_valid(od) or not (od is Node2D):
+			continue
+		if bool(od.get_meta("server_spawned", false)):
+			if pg != null:
+				pg.nyahdaftar_diffuser(od)
+			od.queue_free()
 	# Reset registry kuasa supaya nod lama tidak dikira.
 	if pg != null and pg.has_method("reset"):
 		pg.reset()
@@ -6513,6 +6536,16 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 			if typeof(_spl) != TYPE_DICTIONARY:
 				continue
 			_main_kesan_kitchen_plan({"x": float(_spl.get("x", 0.0)), "y": float(_spl.get("y", 0.0))})
+	var plan_oxygen_diffuser_arr = data.get("plan_oxygen_diffuser", [])
+	if plan_oxygen_diffuser_arr is Array:
+		for _pod in plan_oxygen_diffuser_arr:
+			if typeof(_pod) == TYPE_DICTIONARY:
+				_main_kesan_oxygen_diffuser_plan({"x": float(_pod.get("x", 0.0)), "y": float(_pod.get("y", 0.0)), "rot": int(_pod.get("rot", 0))})
+	var oxygen_diffuser_arr = data.get("oxygen_diffuser", [])
+	if oxygen_diffuser_arr is Array:
+		for _od in oxygen_diffuser_arr:
+			if typeof(_od) == TYPE_DICTIONARY:
+				_main_kesan_oxygen_diffuser_bina({"x": float(_od.get("x", 0.0)), "y": float(_od.get("y", 0.0)), "rot": int(_od.get("rot", 0))})
 	var charging_station_arr = data.get("charging_station", [])
 	if charging_station_arr is Array:
 		for _cs in charging_station_arr:
@@ -7083,3 +7116,99 @@ func _laluan_rancangan(r: Node) -> String:
 	if v == null:
 		return ""
 	return str(v)
+
+func _main_kesan_oxygen_diffuser_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0 and _laluan_rancangan(r).contains("OxygenDiffuser"):
+			return
+	var preview_scene := load("res://scene/level_3/build_system/OxygenDiffuser/OxygenDiffuserPreview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	preview.set_meta("rotasi", int(data.get("rot", data.get("rotasi", 0))))
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_oxygen_diffuser_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if is_instance_valid(r) and r is Node2D and not r.is_queued_for_deletion() \
+				and _laluan_rancangan(r).contains("OxygenDiffuser") \
+				and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+
+func _main_kesan_oxygen_diffuser_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if is_instance_valid(r) and r is Node2D and not r.is_queued_for_deletion() \
+				and _laluan_rancangan(r).contains("OxygenDiffuser") \
+				and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+	for s in get_tree().get_nodes_in_group("OxygenDiffuser"):
+		if is_instance_valid(s) and s is Node2D and not s.is_queued_for_deletion() \
+				and bool(s.get_meta("server_spawned", false)) \
+				and (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/OxygenDiffuser/OxygenDiffuserActual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var od := scene.instantiate() as Node2D
+	od.set_meta("server_spawned", true)
+	induk.add_child(od)
+	od.global_position = pos
+	JADUAL.guna_putaran(od, int(data.get("rotasi", data.get("rot", 0))))
+	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+	if pg != null:
+		pg.daftar_diffuser(od)
+		pg.tanda_kotor_semua("oxygen_diffuser_bina_klien")
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+
+func _main_kesan_oxygen_diffuser_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("OxygenDiffuser"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_diffuser(s)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			var od_script = load("res://scene/level_3/build_system/OxygenDiffuser/OxygenDiffuserActual.gd")
+			if bahan_script != null and od_script != null and od_script.has_method("kos_bina_data"):
+				var kos := []
+				for d in od_script.kos_bina_data():
+					var ikon = null
+					var ipath := str(d.get("ikon_path", ""))
+					if ipath != "":
+						ikon = load(ipath)
+					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
