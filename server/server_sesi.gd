@@ -182,7 +182,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 	_id_seterusnya += 1
 	_klien[id] = {
 		"jenis_sambungan": jenis, "ws": ws, "enet_id": enet_id,
-		"bot_path": true, "debug_bot": false,
+		"bot_path": true, "debug_bot": _debug_bot_aktif,
 		"pos": Vector2.ZERO, "pos_dihantar": false,
 		"lokasi": Vector2.ZERO, "nama": "", "state": "base",
 		"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,

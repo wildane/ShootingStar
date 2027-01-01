@@ -1,7 +1,7 @@
 extends Node
 
 ## Ujian ciri debug paparan: DebugPanel default Bot Path on, toggle off/on,
-## BotPathOverlay simpan/bersih data ikut toggle, dan BotDebug default off.
+## BotPathOverlay simpan/bersih data ikut toggle, dan BotDebug default on.
 ## Tiada sambungan rangkaian sebenar digunakan.
 
 const DebugPanelRef := preload("res://scene/ui/DebugPanel.gd")
@@ -82,7 +82,6 @@ func _ready() -> void:
 func _jalan() -> void:
 	await get_tree().process_frame
 	NetworkManager.bot_path_aktif = true
-	NetworkManager.bot_debug_aktif = false
 	NetworkManager.bot_path_terakhir = {}
 
 	var panel := DebugPanelRef.new()
@@ -90,8 +89,8 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(NetworkManager.bot_path_aktif, "D1: Bot Path default on")
 	_semak(panel.butang_path.text == "On", "D2: butang Bot Path papar On")
-	_semak(not NetworkManager.bot_debug_aktif and panel.butang_debug_bot.text == "Off",
-		"D3: Bot Debug default off")
+	_semak(NetworkManager.bot_debug_aktif and panel.butang_debug_bot.text == "On",
+		"D3: Bot Debug default on")
 
 	var overlay := OverlayRef.new()
 	add_child(overlay)
@@ -129,12 +128,15 @@ func _jalan() -> void:
 
 	panel._tekan_bot_debug()
 	await get_tree().process_frame
-	_semak(NetworkManager.bot_debug_aktif and panel.butang_debug_bot.text == "On",
-		"D10: toggle Bot Debug on")
-	panel._tekan_bot_debug()
+	_semak(not NetworkManager.bot_debug_aktif and panel.butang_debug_bot.text == "Off",
+		"D10: toggle Bot Debug off")
 	await get_tree().process_frame
 	_semak(not NetworkManager.bot_debug_aktif and panel.butang_debug_bot.text == "Off",
-		"D11: toggle Bot Debug off semula")
+		"D10b: Bot Debug kekal off sehingga ditukar semula")
+	panel._tekan_bot_debug()
+	await get_tree().process_frame
+	_semak(NetworkManager.bot_debug_aktif and panel.butang_debug_bot.text == "On",
+		"D11: toggle Bot Debug on semula")
 	_semak(NetworkManager.has_method("hantar_teleport_bot")
 		and NetworkManager.has_method("set_bot_path")
 		and NetworkManager.has_method("set_bot_debug"),

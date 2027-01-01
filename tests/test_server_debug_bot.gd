@@ -77,7 +77,9 @@ func _jalan() -> void:
 	_semak(_klien_ialah_bot(2), "S2: pengenalan bot ikut email npc.pesa@shootingstar.test")
 	_klien.erase(2)
 
-	# Mod debug bot on.
+	# Mod debug bot default on, kemudian toggle on kekal menghantar state.
+	_semak(_debug_bot_aktif and _klien_debug_bot(900001),
+		"S2b: debug bot default on di server untuk bot")
 	_ws_player.dihantar.clear()
 	_debug_set_bot_aktif(true)
 	_semak(_klien_debug_bot(900001) and not _klien_debug_bot(1),

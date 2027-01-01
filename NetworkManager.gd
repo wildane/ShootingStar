@@ -38,9 +38,9 @@ signal debug_teleport_diterima(pos, state)
 signal debug_bot_server_update(aktif)
 signal debug_path_server_update(aktif)
 
-## Debug Bot Path (paparan klien, default on) dan mod debug bot (default off).
+## Debug Bot Path (paparan klien, default on) dan mod debug bot (default on).
 var bot_path_aktif: bool = true
-var bot_debug_aktif: bool = false
+var bot_debug_aktif: bool = true
 var bot_modul_aktif: String = "auto"
 const MODUL_DEBUG_SAH: Array = ["auto", "mine", "energi", "craft", "storage", "pulih", "hunger", "thirsty", "overweight"]
 var bot_path_terakhir: Dictionary = {}

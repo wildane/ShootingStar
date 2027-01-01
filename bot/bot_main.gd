@@ -125,7 +125,7 @@ var _guard_pos_sebelum := Vector2.ZERO
 var _guard_jarak_laluan := 0.0
 var _guard_masa_tetingkap := 0
 ## Mod debug bot (kekal collision dinding, tiada kerosakan/kelaparan/tenaga).
-var debug_bot := false
+var debug_bot := true
 ## Debug Bot Path: hantar data laluan ke server untuk paparan klien.
 var debug_path_on := true
 var _debug_path_kotor := false

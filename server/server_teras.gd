@@ -1174,7 +1174,7 @@ func _simpan_karakter_kotor(delta: float) -> void:
 		_simpan_karakter()
 
 # ---- DEBUG BOT: mod debug NPC, paparan Bot Path, teleport ----
-var _debug_bot_aktif: bool = false
+var _debug_bot_aktif: bool = true
 var _debug_bot_path_global: bool = true
 var _debug_bot_path_masa: Dictionary = {}
 var _debug_modul_aktif: String = "auto"

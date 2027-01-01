@@ -640,9 +640,12 @@ func _jalan() -> void:
 
 	# 6d) Tangga baharu di sebelah kanan platform pintu masuk bawah, rapat
 	# dinding kanan; visual ikut lapisan; cahaya lembut di mulut tangga bawah.
-	_semak(tangga_bumbung.global_position.distance_to(OFFSET + Vector2(303.0, 838.0)) <= 1.0 \
-			and tangga_bawah.global_position.distance_to(OFFSET + Vector2(303.0, 838.0)) <= 1.0,
-		"N1: TanggaBumbung dan TanggaBawah di kedudukan baharu (303,838)")
+	var pos_tangga := OFFSET + Vector2(303.0, 838.0)
+	_semak(tangga_bumbung.global_position.distance_to(pos_tangga) <= 1.0 \
+			and tangga_bawah.global_position.distance_to(pos_tangga) <= 1.0 \
+			and titik_naik.global_position.distance_to(pos_tangga) <= 1.0 \
+			and titik_turun.global_position.distance_to(pos_tangga) <= 1.0,
+		"N1: TanggaBumbung, TanggaBawah, TitikNaik dan TitikTurun tepat di (303,838)")
 	_semak(bool(_aqua.call("di_atas_bumbung", tangga_bumbung.global_position)) \
 			and not _kena_badan(badan_dinding, tangga_bawah.global_position, 32) \
 			and _kena_badan(badan_dinding, OFFSET + Vector2(322.0, 838.0), 32),

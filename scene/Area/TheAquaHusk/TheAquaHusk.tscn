@@ -101,10 +101,10 @@ position = Vector2(267, 902)
 shape = SubResource("RectangleShape2D_pintu_bawah")
 
 [node name="TitikNaik" type="Marker2D" parent="."]
-position = Vector2(240, 815)
+position = Vector2(303, 838)
 
 [node name="TitikTurun" type="Marker2D" parent="."]
-position = Vector2(245, 825)
+position = Vector2(303, 838)
 
 [node name="TanggaBumbung" type="Area2D" parent="."]
 position = Vector2(303, 838)

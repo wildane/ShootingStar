@@ -37,7 +37,7 @@ var _lombong_aktif := false
 var _met_lombong: Node2D = null
 var _masa_ketuk := 0.0
 var _cas_aktif := false
-var _debug_bot := false
+var _debug_bot := true
 
 func hantar_debug_path(data: Dictionary) -> void:
 	var server := get_tree().get_first_node_in_group("ServerUtama") if is_inside_tree() else null
@@ -138,6 +138,7 @@ func _ready() -> void:
 	bot.set("_level", _level)
 	bot.set("_pemain", pemain)
 	add_child(bot)
+	set_debug_bot(_debug_bot)
 
 func level() -> Node:
 	return _level
