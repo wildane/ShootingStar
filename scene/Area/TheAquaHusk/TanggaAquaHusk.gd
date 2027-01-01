@@ -20,9 +20,9 @@ const TANGGA_BLEND_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/Tangga
 const TANGGA_CAGE: Texture2D = preload("res://scene/Area/TheAquaHusk/tangga_cage_bawah.webp")
 ## Paparan cage tangga bawah muat dalam kotak 16x16 px, nisbah aset dikekalkan.
 const TANGGA_CAGE_LEBAR: float = 16.0
-## Pusat sprite dianjak ke kanan dari trigger supaya bracket kanan asset duduk
-## rapat pada dinding kanan dalam lantai bawah (x~321).
-const TANGGA_CAGE_OFFSET: Vector2 = Vector2(10.8, 0.0)
+## Pusat sprite dianjak ke kiri dari trigger baharu (327,846) supaya bracket
+## kanan asset kekal rapat pada dinding kanan dalam lantai bawah (x~321.25).
+const TANGGA_CAGE_OFFSET: Vector2 = Vector2(-13.2, 0.0)
 
 const MASA_GERAK_MULUT: float = 0.15
 const MASA_FADE: float = 0.2

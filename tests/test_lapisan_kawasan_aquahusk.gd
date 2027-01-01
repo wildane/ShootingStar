@@ -679,21 +679,29 @@ func _jalan() -> void:
 
 	# 6d) Tangga baharu di sebelah kanan platform pintu masuk bawah, rapat
 	# dinding kanan; visual ikut lapisan; cahaya lembut di mulut tangga bawah.
-	var pos_tangga := OFFSET + Vector2(303.0, 838.0)
+	var pos_tangga := OFFSET + Vector2(327.0, 846.0)
 	_semak(tangga_bumbung.global_position.distance_to(pos_tangga) <= 1.0 \
 			and tangga_bawah.global_position.distance_to(pos_tangga) <= 1.0 \
 			and titik_naik.global_position.distance_to(pos_tangga) <= 1.0 \
 			and titik_turun.global_position.distance_to(pos_tangga) <= 1.0,
-		"N1: TanggaBumbung, TanggaBawah, TitikNaik dan TitikTurun tepat di (303,838)")
+		"N1: TanggaBumbung, TanggaBawah, TitikNaik dan TitikTurun tepat di (327,846)")
+	var bentuk_bumbung := tangga_bumbung.get_node_or_null("Bentuk") as CollisionShape2D
+	var bentuk_bawah := tangga_bawah.get_node_or_null("Bentuk") as CollisionShape2D
 	_semak(bool(_aqua.call("di_atas_bumbung", tangga_bumbung.global_position)) \
+			and bentuk_bumbung != null and bentuk_bumbung.shape is RectangleShape2D \
+			and (bentuk_bumbung.shape as RectangleShape2D).size == Vector2(44, 44) \
+			and bentuk_bawah != null and bentuk_bawah.shape is RectangleShape2D \
+			and (bentuk_bawah.shape as RectangleShape2D).size == Vector2(44, 44) \
 			and not _kena_badan(badan_dinding, tangga_bawah.global_position, 32) \
-			and _kena_badan(badan_dinding, OFFSET + Vector2(322.0, 838.0), 32),
-		"N2: tangga atas lantai dan rapat dinding kanan (bukan dalam dinding)")
+			and _kena_badan(badan_dinding, OFFSET + Vector2(338.0, 846.0), 32) \
+			and badan_dinding != null and badan_dinding.collision_layer == 32,
+		"N2: trigger tangga kekal 44x44, mulut trapdoor bebas dan dinding dalam kekal layer 6 (32)")
 	_semak(not bool(pintu.call("dalam_jidar", titik_naik.global_position)) \
 			and not bool(pintu.call("dalam_jidar", titik_turun.global_position)) \
 			and not _kena_badan(badan_dinding, titik_turun.global_position, 32) \
-			and bool(_aqua.call("di_atas_bumbung", titik_naik.global_position)),
-		"N3: TitikNaik (bumbung) dan TitikTurun (lantai bawah) bebas, bukan dalam trigger pintu")
+			and bool(_aqua.call("di_atas_bumbung", titik_naik.global_position)) \
+			and bool(_aqua.call("di_atas_bumbung", titik_turun.global_position)),
+		"N3: TitikNaik/TitikTurun bebas, di luar trigger pintu dan dalam kawasan bumbung")
 	var sprite_turun := tangga_bumbung.get_node_or_null("SpriteTangga") as Sprite2D
 	var sprite_naik := tangga_bawah.get_node("SpriteTangga") as Sprite2D
 	_pemain.reset_lapisan_kawasan()
@@ -711,19 +719,14 @@ func _jalan() -> void:
 	var tex_roof: Texture2D = bumbung_roof.texture if bumbung_roof != null else null
 	var saiz_roof: Vector2 = Vector2(tex_roof.get_width(), tex_roof.get_height()) if tex_roof != null else Vector2.ZERO
 	var piksel_trap: Vector2 = tangga_bumbung.position - bumbung_roof.position if bumbung_roof != null else Vector2.INF
-	var img_roof: Image = tex_roof.get_image() if tex_roof != null else null
-	if img_roof != null and img_roof.is_compressed():
-		img_roof.decompress()
-	var baked_ok: bool = false
-	if img_roof != null and img_roof.get_size() == Vector2i(810, 1440):
-		baked_ok = img_roof.get_pixel(431, 1350).get_luminance() < img_roof.get_pixel(431, 1334).get_luminance()
+	var hash_roof: String = FileAccess.get_sha256("res://scene/Area/TheAquaHusk/roof_q80.webp")
 	_semak(tex_roof != null and tex_roof.resource_path.ends_with("roof_q80.webp") \
 			and saiz_roof.distance_to(Vector2(810.0, 1440.0)) <= 0.01 \
 			and bumbung_roof != null and not bumbung_roof.centered \
 			and bumbung_roof.position.distance_to(Vector2(-128.0, -512.0)) <= 0.01 \
-			and piksel_trap.distance_to(Vector2(431.0, 1350.0)) <= 0.01 \
-			and baked_ok,
-		"N4b: trapdoor dibakar 16x16 di piksel roof (431,1350) = dunia (303,838), tiada sprite runtime")
+			and piksel_trap.distance_to(Vector2(455.0, 1358.0)) <= 0.01 \
+			and hash_roof == "c75366aab212cf978fea25da2439b8a218a234f606bf1bbd5daa5953e3353fd1",
+		"N4b: trapdoor dibakar 20x20 di piksel roof (455,1358) = dunia (327,846), hash sepadan, tiada sprite runtime")
 	_pemain.tetapkan_id_lapisan_kawasan(1)
 	tangga_bumbung.call("_process", 0.016)
 	tangga_bawah.call("_process", 0.016)

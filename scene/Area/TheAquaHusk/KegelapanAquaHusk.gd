@@ -20,7 +20,7 @@ const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/floor_q80.w
 const PENUTUP_INSET_PX: float = 3.0
 ## Cahaya lembut di lantai bawah sekitar mulut tangga (dari lubang tangga di
 ## bumbung). Hanya spill kecil; kawasan gelap lain kekal gelap.
-const POSISI_CAHAYA_TANGGA: Vector2 = Vector2(296.0, 836.0)
+const POSISI_CAHAYA_TANGGA: Vector2 = Vector2(320.0, 844.0)
 const SKALA_CAHAYA_TANGGA: float = 1.4
 const ENERGI_CAHAYA_TANGGA: float = 0.5
 const WARNA_CAHAYA_TANGGA: Color = Color(1.0, 0.85, 0.62, 1.0)
