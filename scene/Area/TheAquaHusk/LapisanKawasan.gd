@@ -18,11 +18,19 @@ const GRUP_MOB_AQUA: String = "MobTheAquaHusk"
 ## layer 8 (128) sudah dipakai kumpulan mob, jadi ID 2..4 guna layer 7, 9, 10.
 const BIT_KAWASAN: Array[int] = [32, 64, 256, 512]
 ## Layer 11 (bit 1024): penghalang bumbung TheAquaHusk (StaticBody2D
-## "PenghalangBumbung", liputan penuh KawasanPenuh). Hanya mob luar (ID 0)
-## memeriksa layer ini supaya tidak masuk ke bawah bumbung. Pemain dan mob
-## dalam TheAquaHusk (ID 1) tidak memeriksanya.
+## "PenghalangBumbung", liputan penuh KawasanPenuh) dan penutup pejal mulut
+## lorong bawah "PenutupPintuBawah". Hanya mob luar (ID 0) memeriksa layer
+## ini supaya tidak masuk ke bawah bumbung atau ikut celah pintu bawah.
+## Pemain (mask 154/186) dan mob dalam TheAquaHusk (ID 1) tidak
+## memeriksanya, jadi akses pemain dan laluan mob dalam ikut lorong lama
+## bawah kekal.
 const BIT_PENGHALANG_BUMBUNG: int = 1 << 10
 const GRUP_PENGHALANG_BUMBUNG: String = "PenghalangBumbungAqua"
+## Penutup pejal mulut lorong lama bawah (celah pintu bawah local x~230..304,
+## y~888..928). StaticBody2D "PenutupPintuBawah" pada layer 11 (bit 1024).
+const GRUP_PENUTUP_PINTU_BAWAH: String = "PenutupPintuBawahAqua"
+const POSISI_PENUTUP_PINTU_BAWAH: Vector2 = Vector2(267.0, 902.0)
+const SAIZ_PENUTUP_PINTU_BAWAH: Vector2 = Vector2(130.0, 56.0)
 ## Z sprite bumbung TheAquaHusk. Entiti luar/atas bumbung (ID 0) di dalam
 ## footprint mesti dilukis di atasnya (> 51); entiti dalam (ID 1) kekal < 50
 ## supaya tersorok di bawah bumbung bila pemain di luar.

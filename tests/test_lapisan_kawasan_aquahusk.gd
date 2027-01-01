@@ -365,6 +365,94 @@ func _jalan() -> void:
 		"B7: spawn mob luar ditolak dalam footprint bumbung; spawner husk dalam tidak terjejas")
 	await _tunggu(20)
 
+	# 4d) Penutup pejal mulut lorong bawah: tutup celah pintu bawah untuk mob
+	# luar tanpa halang pemain ID 0 di bumbung atau akses sah pemain ID 1.
+	var penutup_bawah := _aqua.get_node_or_null("PenutupPintuBawah") as StaticBody2D
+	var bentuk_penutup_bawah := penutup_bawah.get_node_or_null("Bentuk") as CollisionShape2D if penutup_bawah != null else null
+	_semak(penutup_bawah != null and penutup_bawah.collision_layer == LapisanRef.BIT_PENGHALANG_BUMBUNG
+			and penutup_bawah.collision_mask == 0
+			and penutup_bawah.is_in_group(LapisanRef.GRUP_PENUTUP_PINTU_BAWAH)
+			and bentuk_penutup_bawah != null and bentuk_penutup_bawah.shape is RectangleShape2D
+			and (bentuk_penutup_bawah.shape as RectangleShape2D).size == LapisanRef.SAIZ_PENUTUP_PINTU_BAWAH
+			and bentuk_penutup_bawah.position == LapisanRef.POSISI_PENUTUP_PINTU_BAWAH,
+		"B8: PenutupPintuBawah pejal pada layer 11, group, saiz/posisi mulut lorong bawah")
+	# Penutup melitupi seluruh mulut koridor bawah (x 232..304, y 888..928).
+	var tutup_penuh: bool = true
+	for titik_tutup in [Vector2(232, 895), Vector2(267, 895), Vector2(303, 895),
+			Vector2(232, 920), Vector2(267, 920), Vector2(303, 920)]:
+		var q_tutup := PhysicsShapeQueryParameters2D.new()
+		var b_tutup := CircleShape2D.new()
+		b_tutup.radius = 6.0
+		q_tutup.shape = b_tutup
+		q_tutup.transform = Transform2D(0.0, OFFSET + titik_tutup)
+		q_tutup.collision_mask = LapisanRef.BIT_PENGHALANG_BUMBUNG
+		q_tutup.collide_with_bodies = true
+		q_tutup.collide_with_areas = false
+		var kena_tutup := false
+		for h in get_world_2d().direct_space_state.intersect_shape(q_tutup, 16):
+			if h.get("collider") == penutup_bawah:
+				kena_tutup = true
+		if not kena_tutup:
+			tutup_penuh = false
+	_semak(tutup_penuh,
+		"B9: penutup pejal melitupi seluruh mulut lorong bawah (x 232..304, y 888..928)")
+	# Mob luar tidak boleh masuk ikut celah pintu bawah walaupun penghalang
+	# bumbung dilumpuhkan sementara: penutup_bawah sendiri yang menahan.
+	var lapisan_penghalang_asal := penghalang.collision_layer
+	penghalang.collision_layer = 0
+	var husk_pintu := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk_pintu.set_physics_process(false)
+	husk_pintu.set_process(false)
+	add_child(husk_pintu)
+	husk_pintu.global_position = OFFSET + Vector2(600.0, 960.0)
+	await get_tree().physics_frame
+	husk_pintu.global_position = OFFSET + Vector2(267.0, 960.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var halang_pintu := husk_pintu.move_and_collide(Vector2(0.0, -80.0), true)
+	_semak(halang_pintu != null and halang_pintu.get_collider() == penutup_bawah,
+		"B10: mob luar ditahan penutup pejal bila cuba masuk ikut celah pintu bawah")
+	penghalang.collision_layer = lapisan_penghalang_asal
+	husk_pintu.queue_free()
+	await _tunggu(30)
+
+	# Pemain ID 0 (mask 154) dan ID 1 (mask 186) tidak memeriksa layer penutup.
+	_semak((MASK_LUAR & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0
+			and (MASK_DALAM & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0,
+		"B11: mask pemain 154/186 tiada bit penutup pejal")
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = OFFSET + Vector2(267.0, 850.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var turun_bumbung := _pemain.move_and_collide(Vector2(0.0, 110.0), true)
+	_semak(turun_bumbung == null,
+		"B12: pemain ID 0 boleh melintas mulut lorong bawah atas bumbung (tiada block penutup)")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = OFFSET + Vector2(267.0, 930.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var naik_pintu := _pemain.move_and_collide(Vector2(0.0, -110.0), true)
+	_semak(naik_pintu == null,
+		"B13: pemain ID 1 masih boleh masuk ikut celah pintu bawah (akses sah)")
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
+
+	# Mob dalam TheAquaHusk (ID 1) masih guna lorong lama bawah: mask tanpa
+	# bit penutup dan tidak tersekat di celah pintu bawah.
+	var husk_lorong := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk_lorong.set_physics_process(false)
+	husk_lorong.set_process(false)
+	_aqua.add_child(husk_lorong)
+	husk_lorong.global_position = OFFSET + Vector2(267.0, 830.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var halang_lorong := husk_lorong.move_and_collide(Vector2(0.0, 50.0), true)
+	_semak((husk_lorong.collision_mask & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0
+			and (halang_lorong == null or halang_lorong.get_collider() != penutup_bawah),
+		"B14: mob dalam (ID 1) tiada bit penutup dan laluan lorong lama bawah kekal terbuka")
+	husk_lorong.queue_free()
+	await _tunggu(30)
+
 	# 5) Tangga bumbung: animasi turun/naik, ID + posisi, tak berulang.
 	var tangga_bumbung := _aqua.get_node("TanggaBumbung") as Area2D
 	var tangga_bawah := _aqua.get_node("TanggaBawah") as Area2D

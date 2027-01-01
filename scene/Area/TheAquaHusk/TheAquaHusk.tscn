@@ -25,6 +25,9 @@ size = Vector2(44, 44)
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_pintu"]
 size = Vector2(48, 36)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_pintu_bawah"]
+size = Vector2(130, 56)
+
 [node name="TheAquaHusk" type="Node2D" unique_id=369141896]
 script = ExtResource("7_gelap")
 metadata/_edit_lock_ = true
@@ -88,6 +91,14 @@ collision_mask = 0
 [node name="Bentuk" type="CollisionShape2D" parent="PenghalangBumbung"]
 position = Vector2(277, 208)
 shape = SubResource("RectangleShape2D_penuh")
+
+[node name="PenutupPintuBawah" type="StaticBody2D" parent="." groups=["PenutupPintuBawahAqua"]]
+collision_layer = 1024
+collision_mask = 0
+
+[node name="Bentuk" type="CollisionShape2D" parent="PenutupPintuBawah"]
+position = Vector2(267, 902)
+shape = SubResource("RectangleShape2D_pintu_bawah")
 
 [node name="TitikNaik" type="Marker2D" parent="."]
 position = Vector2(240, 815)
