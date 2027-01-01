@@ -146,9 +146,12 @@ func _muat_factory() -> void:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var hp_val := maxi(1, int(e.get("hp", RepairStrukturRef.HP_LALAI)))
+		var rot_val := int(e.get("rot", 0))
 		var kilang := scene.instantiate() as Node2D
 		induk.add_child(kilang)
 		kilang.global_position = pos
+		kilang.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(kilang)
 		kilang.set_meta("server_spawned", true)
 		var hpmax := RepairStrukturRef.hp_maks(kilang)
 		if hpmax < 1:
@@ -321,6 +324,7 @@ func _factory_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -356,6 +360,8 @@ func _factory_bina(id: int, data: Dictionary) -> void:
 	var kilang := scene.instantiate() as Node2D
 	induk.add_child(kilang)
 	kilang.global_position = pos
+	kilang.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(kilang)
 	kilang.set_meta("server_spawned", true)
 	var hp_maks := RepairStrukturRef.hp_maks(kilang)
 	if hp_maks < 1:
@@ -369,15 +375,15 @@ func _factory_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_factory_plan()
-	var entry := {"x": pos.x, "y": pos.y, "hp": hp_maks, "hologram": _factory_default_hologram()}
+	var entry := {"x": pos.x, "y": pos.y, "hp": hp_maks, "hologram": _factory_default_hologram(), "rot": rotasi}
 	_factory.append(entry)
 	_simpan_factory()
 	_hantar_inventori(id)
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "factory_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "hp_maks": hp_maks})
-			_hantar(cid, {"type": "kesan", "kesan": "factory_plan_hapus", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "factory_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "hp_maks": hp_maks, "rot": rotasi})
+			_hantar(cid, {"type": "kesan", "kesan": "factory_plan_hapus", "x": pos.x, "y": pos.y, "rot": rotasi})
 			_hantar(cid, _factory_payload(entry))
 	print("[Server] Kilang angkasa dibina di ", pos)
 
@@ -649,6 +655,7 @@ func _factory_snapshot() -> Array:
 		senarai.append({
 			"x": pos.x, "y": pos.y, "hp": hp_val, "hp_maks": hp_maks,
 			"hologram": _factory_hologram_bersih(s.get("hologram", {})),
+			"rot": int(s.get("rot", 0)),
 		})
 	return senarai
 

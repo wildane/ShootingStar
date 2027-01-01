@@ -1,6 +1,7 @@
 extends Node2D
 
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
+const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 
 @onready var sprite = $Sprite2D
@@ -91,6 +92,7 @@ var rancangan = null
 
 func _ready() -> void:
 	z_index = 100 
+	JADUAL.sedia_preview(self)
 	if sprite:
 		sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
 
@@ -119,6 +121,7 @@ func _physics_process(_delta: float) -> void:
 	if rancangan != null and rancangan.aktif:
 		return
 	if mod_pembinaan_aktif():
+		JADUAL.snap_preview(self)
 		_semak_sambungan_kuasa()
 		imbas_menggunakan_skala_inspector()
 		semak_baki_inventori_dan_update_ui()
@@ -127,6 +130,12 @@ func _physics_process(_delta: float) -> void:
 
 func mod_pembinaan_aktif() -> bool:
 	return is_instance_valid(area_penderia)
+
+func putar_90() -> int:
+	return JADUAL.putar_preview(self)
+
+func snap_grid() -> void:
+	JADUAL.snap_preview(self)
 
 func _draw() -> void:
 	# Rancangan kekal tanpa bulatan bantuan.

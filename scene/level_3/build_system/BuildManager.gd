@@ -1,5 +1,10 @@
 extends Node
 
+const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
+
+# Panel placement (ikon + nama + Rotate + Cancel).
+var panel_penempatan = null
+
 # ==========================================================
 # 📊 CENTRAL MANAGEMENT VARIABLES
 # ==========================================================
@@ -89,17 +94,18 @@ func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_grou
 	if hologram_aktif:
 		if not guna_mouse:
 			# Telefon: preview mula di tengah skrin, pemain heret untuk pindah
-			hologram_aktif.global_position = pusat_kamera
+			_letak_hologram(pusat_kamera)
 		else:
 			# Desktop/mouse: terus letak preview bawah kursor mouse (kalau ada)
 			var pos_mouse = get_viewport().get_mouse_position()
 			if get_viewport().get_visible_rect().has_point(pos_mouse):
-				hologram_aktif.global_position = _skrin_ke_dunia(pos_mouse)
+				_letak_hologram(_skrin_ke_dunia(pos_mouse))
 			else:
-				hologram_aktif.global_position = pusat_kamera
+				_letak_hologram(pusat_kamera)
 		
 	# Versi mouse: tak perlu butang ✓/✗ (klik = bina, klik kanan = batal)
 	sembunyi_butang_hologram()
+	_tunjuk_panel_penempatan()
 
 	posisi_jari_terakhir = get_viewport().get_mouse_position()
 	jari_bina = -1
@@ -139,6 +145,13 @@ func _process(_delta: float) -> void:
 func _input(event: InputEvent):
 	if LapisanPanelUI.ui_dikunci(self):
 		return
+	# PC: R putar preview 90° ikut jam.
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_R or event.physical_keycode == KEY_R:
+			if mod_pembinaan and is_instance_valid(hologram_aktif):
+				putar_preview()
+				get_viewport().set_input_as_handled()
+			return
 	# Pada telefon, sentuhan turut menjana event mouse maya. Abaikan mouse maya
 	# itu supaya kawalan sentuhan (heret preview + tap sahkan) yang digunakan.
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
@@ -167,11 +180,11 @@ func _input(event: InputEvent):
 			# Klik atas UI (panel build / butang) jangan jadi binaan.
 			# Pada telefon input sampai sebagai mouse maya, jadi semakan UI
 			# preview kena dibuat di sini juga - bukan di _unhandled_input sahaja.
-			if get_viewport().gui_get_hovered_control() == null and not _kena_ui_preview(event.position):
+			if get_viewport().gui_get_hovered_control() == null and not _kena_ui_preview(event.position) and not _kena_panel(event.position):
 				ikut_mouse(event.position)
 				cuba_bina()
 				get_viewport().set_input_as_handled()
-			return
+		return
 		
 	if event is InputEventScreenTouch:
 		# Jika sentuhan terkena pada mana-mana butang UI, abaikan pergerakan drag hologram
@@ -180,10 +193,12 @@ func _input(event: InputEvent):
 			_tekan_atas_ui_preview = _kena_ui_preview(event.position)
 
 	if event is InputEventScreenDrag:
+		if _kena_panel(event.position):
+			return
 		var jarak_skrin = event.position - posisi_jari_terakhir
 		var jarak_dunia = get_tree().current_scene.get_canvas_transform().affine_inverse().basis_xform(jarak_skrin)
 		
-		hologram_aktif.global_position += jarak_dunia
+		_letak_hologram(hologram_aktif.global_position + jarak_dunia)
 		posisi_jari_terakhir = event.position
 		jarak_heretan += jarak_skrin.length()
 
@@ -309,7 +324,64 @@ func ikut_mouse(pos_skrin: Vector2) -> void:
 		return
 	if get_viewport().gui_get_hovered_control() != null:
 		return
-	hologram_aktif.global_position = _skrin_ke_dunia(pos_skrin)
+	_letak_hologram(_skrin_ke_dunia(pos_skrin))
+
+# Letak preview di posisi grid yang disnap (tengah footprint).
+func _letak_hologram(pos: Vector2) -> void:
+	if not is_instance_valid(hologram_aktif):
+		return
+	JADUAL.letak_preview(hologram_aktif, pos)
+
+func _kena_panel(pos_skrin: Vector2) -> bool:
+	if panel_penempatan == null or not is_instance_valid(panel_penempatan):
+		return false
+	if not panel_penempatan.visible:
+		return false
+	if panel_penempatan.has_method("klik_di"):
+		return bool(panel_penempatan.call("klik_di", pos_skrin))
+	return false
+
+func _pastikan_panel_penempatan() -> void:
+	if panel_penempatan != null and is_instance_valid(panel_penempatan):
+		return
+	var skrip = load("res://scene/level_3/build_system/PanelPenempatan.gd")
+	if skrip == null:
+		return
+	panel_penempatan = skrip.new()
+	panel_penempatan.name = "PanelPenempatan"
+	add_child(panel_penempatan)
+	panel_penempatan.connect("rotate_ditekan", putar_preview)
+	panel_penempatan.connect("batal_ditekan", batal_ke_senarai)
+
+func _tunjuk_panel_penempatan() -> void:
+	if not is_instance_valid(hologram_aktif):
+		return
+	_pastikan_panel_penempatan()
+	if panel_penempatan == null:
+		return
+	var info: Dictionary = JADUAL.info_preview(hologram_aktif)
+	panel_penempatan.call("tunjuk", str(info.get("nama", "Furniture")), info.get("ikon") as Texture2D)
+
+func _sembunyi_panel_penempatan() -> void:
+	if panel_penempatan != null and is_instance_valid(panel_penempatan):
+		if panel_penempatan.has_method("sembunyi"):
+			panel_penempatan.call("sembunyi")
+
+## Putar preview 90° ikut jam (butang Rotate / kekunci R).
+func putar_preview() -> void:
+	if not mod_pembinaan or not is_instance_valid(hologram_aktif):
+		return
+	if hologram_aktif.has_method("putar_90"):
+		hologram_aktif.call("putar_90")
+	else:
+		JADUAL.putar_preview(hologram_aktif)
+
+## Butang Cancel panel placement: tutup placement dan buka semula senarai perabot.
+func batal_ke_senarai() -> void:
+	batal_pembinaan()
+	var bs = get_tree().get_first_node_in_group("BuildSystem")
+	if bs != null and bs.has_method("buka_semula_senarai"):
+		bs.call("buka_semula_senarai")
 
 # ==========================================================
 # 🔨 CLEANUP & TERMINATION
@@ -322,6 +394,7 @@ func lepas_preview_rancangan() -> void:
 	laluan_preview_semasa = ""
 	jari_bina = -1
 	jarak_heretan = 0.0
+	_sembunyi_panel_penempatan()
 	hologram_aktif = null
 
 func tamatkan_pembinaan():
@@ -330,6 +403,7 @@ func tamatkan_pembinaan():
 	laluan_preview_semasa = ""
 	jari_bina = -1
 	jarak_heretan = 0.0
+	_sembunyi_panel_penempatan()
 	
 	# Padam hologram preview jika ia masih aktif di dalam babak
 	if is_instance_valid(hologram_aktif):

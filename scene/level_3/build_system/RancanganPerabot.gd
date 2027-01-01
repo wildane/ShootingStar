@@ -13,6 +13,7 @@ extends Node2D
 ## hasilan_kuasa), jadi tiada preview perlu diubah selain mencipta nod ini.
 
 const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 
 ## Jarak pemain ke rancangan untuk kad boleh dibuka.
@@ -144,6 +145,7 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 		return false
 
 	aktif = true
+	var rotasi: int = JADUAL.rotasi_preview(p)
 	_dekat = false
 	p.add_to_group(KUMPULAN_RANCANGAN)
 	_pasang_halang_pemain(p)
@@ -156,27 +158,27 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 		var v = p.get("fail_bangunan_sebenar_tscn")
 		var laluan := "" if v == null else str(v)
 		if laluan.contains("PowerInverter"):
-			NetworkManager.send({"type": "inverter_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "inverter_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("SolarModule"):
-			NetworkManager.send({"type": "solar_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "solar_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("Smelter"):
-			NetworkManager.send({"type": "smelter_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "smelter_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("Kitchen"):
-			NetworkManager.send({"type": "kitchen_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "kitchen_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("ChargingStation"):
-			NetworkManager.send({"type": "charging_station_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "charging_station_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("Fabricator"):
-			NetworkManager.send({"type": "fabricator_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "fabricator_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("UpgradeStation"):
-			NetworkManager.send({"type": "upgrade_station_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "upgrade_station_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("Storage"):
-			NetworkManager.send({"type": "storage_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "storage_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("Turret"):
-			NetworkManager.send({"type": "turret_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "turret_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("ResearchTable"):
-			NetworkManager.send({"type": "research_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "research_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("SpaceFactory"):
-			NetworkManager.send({"type": "factory_plan", "x": p.global_position.x, "y": p.global_position.y})
+			NetworkManager.send({"type": "factory_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 
 	# Senarai bahan terapung dan butang ✓/✗ preview disembunyi: selepas ini
 	# maklumat ada dalam kad, bukan lagi di bawah hologram.
@@ -674,6 +676,7 @@ func _selesai_bina() -> void:
 	var p := get_parent()
 	if p == null or not (p is Node2D):
 		return
+	var rotasi: int = JADUAL.rotasi_preview(p)
 	var laluan := str(p.get("fail_bangunan_sebenar_tscn"))
 	var induk: Node = p.get_parent()
 	var pos: Vector2 = p.global_position
@@ -683,7 +686,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "inverter_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "inverter_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer solar: sama macam inverter.
 	if _mp_bina_solar and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("SolarModule"):
@@ -691,7 +694,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "solar_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "solar_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer smelter: sama macam inverter/solar.
 	if _mp_bina_smelter and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Smelter"):
@@ -699,7 +702,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "smelter_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "smelter_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer kitchen: sama macam smelter/fabricator.
 	if _mp_bina_kitchen and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Kitchen"):
@@ -707,7 +710,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "kitchen_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "kitchen_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer charging station: sama macam inverter/solar/smelter.
 	if _mp_bina_charging_station and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("ChargingStation"):
@@ -715,7 +718,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "charging_station_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "charging_station_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer fabricator: sama macam inverter/solar/smelter/charging.
 	if _mp_bina_fabricator and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Fabricator"):
@@ -723,7 +726,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "fabricator_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "fabricator_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer upgrade station: server sahkan bahan/bagian dan spawn stesen.
 	if _mp_bina_upgrade_station and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("UpgradeStation"):
@@ -731,7 +734,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "upgrade_station_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "upgrade_station_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer storage: server sahkan bahan/bagian dan spawn Storage dikongsi.
 	if _mp_bina_storage and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Storage"):
@@ -739,7 +742,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "storage_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "storage_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer turret: server sahkan bahan/bagian dan spawn Turret dikongsi.
 	if _mp_bina_turret and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("Turret"):
@@ -747,7 +750,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "turret_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "turret_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer research table: server sahkan bahan/bagian dan spawn meja.
 	if _mp_bina_research and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("ResearchTable"):
@@ -755,7 +758,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "research_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "research_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	# Multiplayer space factory: server sahkan bahan/bagian dan spawn kilang.
 	if _mp_bina_factory and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("SpaceFactory"):
@@ -763,7 +766,7 @@ func _selesai_bina() -> void:
 		_membina = false
 		_mp_pending = true
 		set_process(false)
-		NetworkManager.send({"type": "factory_bina", "x": pos.x, "y": pos.y})
+		NetworkManager.send({"type": "factory_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
 	var scene := load(laluan) as PackedScene
 	if scene == null or induk == null:
@@ -772,6 +775,7 @@ func _selesai_bina() -> void:
 	var bangunan := scene.instantiate() as Node2D
 	induk.add_child(bangunan)
 	bangunan.global_position = pos
+	JADUAL.guna_putaran(bangunan, rotasi)
 	# Perabot siap didirikan: bunyi dan popup bahan yang sama seperti preview lama.
 	_bunyi("bina_siap", ISIPADU_BUNYI_SIAP)
 	BahanBinaan.papar_iklan(_senarai_bahan(), pos + Vector2(0.0, -10.0), bangunan, -1)

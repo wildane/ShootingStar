@@ -1,0 +1,519 @@
+class_name JadualPerabot
+extends RefCounted
+
+## Jadual saiz perabot Shooting Star (1 sel = 16 px).
+##
+## Setiap perabot mempunyai footprint grid tetap. `px` ialah saiz footprint
+## asas (rotasi 0). Putaran 90/270 menukar lebar dan tinggi footprint.
+## `perlu_zon` = perabot mesti berada di atas lantai/zon bina.
+## Semua nilai ini dipakai oleh preview, perabot siap, save dan multiplayer
+## supaya peraturan SP/MP sama.
+
+const SEL: float = 16.0
+const KUMPULAN_RANCANGAN: String = "RancanganPerabotDiletak"
+
+const DATA: Dictionary = {
+	"smelter": {
+		"nama": "Smelter",
+		"actual": "res://scene/level_3/build_system/smelter/Smelter_Actual.tscn",
+		"preview": "res://scene/level_3/build_system/smelter/Smelter_Preview.tscn",
+		"px": Vector2(32.0, 16.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "horizontal",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_smelter_biru.png",
+	},
+	"fabricator": {
+		"nama": "Fabricator",
+		"actual": "res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn",
+		"preview": "res://scene/level_3/build_system/fabricator/Fabricator_Preview.tscn",
+		"px": Vector2(32.0, 16.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "horizontal",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_fabricator_biru.png",
+	},
+	"kitchen": {
+		"nama": "Kitchen",
+		"actual": "res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn",
+		"preview": "res://scene/level_3/build_system/kitchen_table/KitchenTable_Preview.tscn",
+		"px": Vector2(32.0, 16.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "horizontal",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_kitchen_biru.png",
+	},
+	"upgrade": {
+		"nama": "Upgrade Station",
+		"actual": "res://scene/level_3/build_system/upgrade_station/UpgradeStation_Actual.tscn",
+		"preview": "res://scene/level_3/build_system/upgrade_station/UpgradeStation_Preview.tscn",
+		"px": Vector2(32.0, 16.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "horizontal",
+		"perlu_zon": true,
+		"ikon": "res://scene/level_3/build_system/upgrade_station/upgrade_station_icon.svg",
+	},
+	"research": {
+		"nama": "Research Table",
+		"actual": "res://scene/level_3/build_system/research_table/ResearchTable_Actual.tscn",
+		"preview": "res://scene/level_3/build_system/research_table/ResearchTable_Preview.tscn",
+		"px": Vector2(32.0, 16.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "horizontal",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_research_biru.png",
+	},
+	"charging": {
+		"nama": "Charging Station",
+		"actual": "res://scene/level_3/build_system/ChargingStation/ChargingStationActual.tscn",
+		"preview": "res://scene/level_3/build_system/ChargingStation/ChargingStationPreview.tscn",
+		"px": Vector2(16.0, 32.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "vertical",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_charging_biru.png",
+	},
+	"inverter": {
+		"nama": "Power Inverter",
+		"actual": "res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn",
+		"preview": "res://scene/level_3/build_system/PowerInverter/PowerInverterPreview.tscn",
+		"px": Vector2(16.0, 32.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "vertical",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_inverter_biru.png",
+	},
+	"solar": {
+		"nama": "Solar Panel",
+		"actual": "res://scene/level_3/build_system/SolarModule/SolarModuleActual.tscn",
+		"preview": "res://scene/level_3/build_system/SolarModule/SolarModulePreview.tscn",
+		"px": Vector2(16.0, 32.0),
+		"grid": Vector2i(2, 1),
+		"orientasi": "vertical",
+		"perlu_zon": false,
+		"ikon": "res://scene/ui/ikon/perabot_solar_biru.png",
+	},
+	"storage": {
+		"nama": "Storage",
+		"actual": "res://scene/level_3/build_system/storage/Storage_Actual.tscn",
+		"preview": "res://scene/level_3/build_system/storage/Storage_Preview.tscn",
+		"px": Vector2(32.0, 32.0),
+		"grid": Vector2i(2, 2),
+		"orientasi": "kekal",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_storage_biru.png",
+	},
+	"turret": {
+		"nama": "Turret",
+		"actual": "res://scene/level_3/build_system/turret/TurretActual.tscn",
+		"preview": "res://scene/level_3/build_system/turret/TurretPreview.tscn",
+		"px": Vector2(16.0, 16.0),
+		"grid": Vector2i(1, 1),
+		"orientasi": "kekal",
+		"perlu_zon": true,
+		"ikon": "res://scene/ui/ikon/perabot_turret_biru.png",
+	},
+	"factory": {
+		"nama": "Space Factory",
+		"actual": "res://scene/level_3/build_system/SpaceFactory/SpaceFactoryActual.tscn",
+		"preview": "res://scene/level_3/build_system/SpaceFactory/SpaceFactoryPreview.tscn",
+		"px": Vector2(128.0, 128.0),
+		"grid": Vector2i(8, 8),
+		"orientasi": "kekal",
+		"perlu_zon": false,
+		"ikon": "res://scene/ui/ikon/perabot_factory_biru.png",
+	},
+}
+
+const _KATA_KUNCI: Dictionary = {
+	"smelter": "smelter",
+	"fabricator": "fabricator",
+	"kitchen": "kitchen",
+	"upgradestation": "upgrade",
+	"upgrade_station": "upgrade",
+	"researchtable": "research",
+	"research_table": "research",
+	"chargingstation": "charging",
+	"charging_station": "charging",
+	"powerinverter": "inverter",
+	"power_inverter": "inverter",
+	"solarmodule": "solar",
+	"solar": "solar",
+	"storage": "storage",
+	"turret": "turret",
+	"spacefactory": "factory",
+	"space_factory": "factory",
+}
+
+static func kunci_daripada_laluan(laluan: String) -> String:
+	if laluan.is_empty():
+		return ""
+	for kunci in DATA.keys():
+		var data: Dictionary = DATA[kunci]
+		if str(data["actual"]) == laluan or str(data["preview"]) == laluan:
+			return str(kunci)
+	var fail := laluan.get_file().to_lower()
+	for perkataan in _KATA_KUNCI.keys():
+		if fail.contains(str(perkataan)):
+			return str(_KATA_KUNCI[perkataan])
+	return ""
+
+static func kunci_daripada_nod(nod: Node) -> String:
+	if nod == null or not is_instance_valid(nod):
+		return ""
+	if nod.has_meta("perabot_kunci"):
+		return str(nod.get_meta("perabot_kunci"))
+	if not str(nod.scene_file_path).is_empty():
+		var k := kunci_daripada_laluan(str(nod.scene_file_path))
+		if not k.is_empty():
+			return k
+	if "fail_bangunan_sebenar_tscn" in nod:
+		var laluan := str(nod.get("fail_bangunan_sebenar_tscn"))
+		var k2 := kunci_daripada_laluan(laluan)
+		if not k2.is_empty():
+			return k2
+	return ""
+
+## Kunci hanya untuk perabot siap (bukan preview/rancangan).
+static func kunci_actual_daripada_nod(nod: Node) -> String:
+	if nod == null or not is_instance_valid(nod):
+		return ""
+	if nod.has_meta("perabot_preview") or nod.is_in_group(KUMPULAN_RANCANGAN):
+		return ""
+	var k := kunci_daripada_nod(nod)
+	if k.is_empty() or not DATA.has(k):
+		return ""
+	var laluan := str(nod.scene_file_path)
+	var data_k: Dictionary = DATA[k]
+	if not laluan.is_empty():
+		if laluan == str(data_k["actual"]):
+			return k
+		if laluan == str(data_k["preview"]):
+			return ""
+	if nod.has_meta("perabot_actual"):
+		return str(nod.get_meta("perabot_kunci"))
+	if nod.is_in_group("Furniture") or nod.has_method("kos_bina"):
+		return k
+	return ""
+
+static func data(kunci: String) -> Dictionary:
+	return DATA.get(kunci, {})
+
+static func sah(kunci: String) -> bool:
+	return DATA.has(kunci)
+
+static func saiz_asas(kunci: String) -> Vector2:
+	return (DATA[kunci]["px"] as Vector2) if DATA.has(kunci) else Vector2.ZERO
+
+static func rotasi_normal(rotasi: int) -> int:
+	var r: int = rotasi % 360
+	if r < 0:
+		r += 360
+	return int(round(float(r) / 90.0)) * 90 % 360
+
+static func saiz_dunia(kunci: String, rotasi: int) -> Vector2:
+	var s := saiz_asas(kunci)
+	if rotasi_normal(rotasi) % 180 == 90:
+		return Vector2(s.y, s.x)
+	return s
+
+static func rotasi_nod(nod: Node) -> int:
+	if nod.has_meta("rotasi"):
+		return rotasi_normal(int(nod.get_meta("rotasi")))
+	if nod is Node2D:
+		return rotasi_normal(int(round(rad_to_deg((nod as Node2D).rotation))))
+	return 0
+
+static func rotasi_preview(nod: Node) -> int:
+	if nod == null:
+		return 0
+	if nod.has_meta("rotasi"):
+		return rotasi_normal(int(nod.get_meta("rotasi")))
+	if nod is Node2D:
+		return rotasi_normal(int(round(rad_to_deg((nod as Node2D).rotation))))
+	return 0
+
+## Posisi tengah footprint yang sejajar grid 16 px.
+static func posisi_snap(pos: Vector2, saiz_px: Vector2) -> Vector2:
+	if saiz_px.x <= 0.0 or saiz_px.y <= 0.0:
+		return pos
+	var kiri_atas := ((pos - saiz_px * 0.5) / SEL).floor() * SEL
+	return kiri_atas + saiz_px * 0.5
+
+static func letak_preview(p: Node2D, pos: Vector2) -> Vector2:
+	var kunci := kunci_daripada_nod(p)
+	if kunci.is_empty():
+		return pos
+	var disnap := posisi_snap(pos, saiz_dunia(kunci, rotasi_preview(p)))
+	p.global_position = disnap
+	return disnap
+
+## Semak dan tetapkan bentuk asas preview/perabot: sprite muat dalam footprint,
+## body dan area klik sama dengan footprint, offset (0, 0).
+static func pasang_bentuk(nod: Node2D, kunci: String) -> void:
+	if nod == null or not is_instance_valid(nod) or not nod.is_inside_tree() or not sah(kunci):
+		return
+	nod.set_meta("perabot_kunci", kunci)
+	var px := saiz_asas(kunci)
+	var sprite = nod.get("sprite")
+	if not (sprite is Sprite2D):
+		sprite = nod.get_node_or_null("Sprite2D")
+	if sprite is Sprite2D and (sprite as Sprite2D).texture != null:
+		var tex: Vector2 = (sprite as Sprite2D).texture.get_size()
+		if tex.x > 0.0 and tex.y > 0.0:
+			var skala: float = minf(px.x / tex.x, px.y / tex.y)
+			(sprite as Sprite2D).scale = Vector2(skala, skala)
+		(sprite as Sprite2D).position = Vector2.ZERO
+	if kunci == "factory":
+		return
+	for anak in nod.get_children():
+		if anak is CollisionShape2D:
+			_tetapkan_kolider(anak as CollisionShape2D, px)
+		elif anak is Area2D:
+			(anak as Area2D).position = Vector2.ZERO
+			(anak as Area2D).rotation = 0.0
+			for cucu in anak.get_children():
+				if cucu is CollisionShape2D:
+					_tetapkan_kolider(cucu as CollisionShape2D, px)
+
+static func _tetapkan_kolider(kol: CollisionShape2D, px: Vector2) -> void:
+	kol.position = Vector2.ZERO
+	if kol.shape is RectangleShape2D:
+		(kol.shape as RectangleShape2D).size = px
+
+## Pasang bentuk + orientasi untuk perabot siap.
+static func sedia_actual(nod: Node2D) -> void:
+	var kunci := kunci_actual_daripada_nod(nod)
+	if kunci.is_empty():
+		return
+	nod.set_meta("perabot_actual", true)
+	pasang_bentuk(nod, kunci)
+	if not nod.has_meta("rotasi"):
+		nod.set_meta("rotasi", rotasi_normal(int(round(rad_to_deg(nod.rotation)))))
+
+static func sedia_preview(p: Node2D) -> void:
+	var kunci := kunci_daripada_nod(p)
+	if kunci.is_empty():
+		return
+	p.set_meta("perabot_preview", true)
+	if not p.has_meta("rotasi"):
+		p.set_meta("rotasi", 0)
+	# Preview lama yang mewarisi scene: pastikan bukan kunci actual.
+	pasang_bentuk(p, kunci)
+	# Jangan set perabot_actual pada preview.
+	if p.has_meta("perabot_actual"):
+		p.remove_meta("perabot_actual")
+	guna_putaran(p, rotasi_preview(p))
+	snap_preview(p)
+
+static func snap_preview(p: Node2D) -> void:
+	if p == null or not is_instance_valid(p):
+		return
+	var kunci := kunci_daripada_nod(p)
+	if kunci.is_empty():
+		return
+	p.global_position = posisi_snap(p.global_position, saiz_dunia(kunci, rotasi_preview(p)))
+
+## Putar preview 90° ikut jam, kekalkan sel kiri atas grid.
+static func putar_preview(p: Node2D) -> int:
+	var kunci := kunci_daripada_nod(p)
+	if kunci.is_empty():
+		return 0
+	var lama := rotasi_preview(p)
+	var baru := rotasi_normal(lama + 90)
+	var saiz_lama := saiz_dunia(kunci, lama)
+	var saiz_baru := saiz_dunia(kunci, baru)
+	var kiri_atas := p.global_position - saiz_lama * 0.5
+	guna_putaran(p, baru)
+	p.global_position = kiri_atas + saiz_baru * 0.5
+	if p.has_method("imbas_menggunakan_skala_inspector"):
+		p.call("imbas_menggunakan_skala_inspector")
+	return baru
+
+static func guna_putaran(nod: Node2D, rotasi: int) -> void:
+	if nod == null or not is_instance_valid(nod):
+		return
+	var r := rotasi_normal(rotasi)
+	nod.set_meta("rotasi", r)
+	nod.rotation = deg_to_rad(float(r))
+
+static func info_preview(p: Node) -> Dictionary:
+	var kunci := kunci_daripada_nod(p)
+	if kunci.is_empty():
+		return {"nama": "Furniture", "ikon": null, "kunci": ""}
+	var data := data(kunci)
+	var nama := str(data.get("nama", "Furniture"))
+	if p != null and "nama_bangunan" in p:
+		var n := str(p.get("nama_bangunan")).strip_edges()
+		if not n.is_empty():
+			nama = n
+	var ikon: Texture2D = null
+	var laluan := str(data.get("ikon", ""))
+	if not laluan.is_empty() and ResourceLoader.exists(laluan):
+		var t = load(laluan)
+		if t is Texture2D:
+			ikon = t
+	return {"nama": nama, "ikon": ikon, "kunci": kunci}
+
+# ==========================================================
+# PUTARAN PERABOT SIAP
+# ==========================================================
+static func sedang_proses(nod: Node) -> bool:
+	if nod.has_method("sedang_proses"):
+		if bool(nod.call("sedang_proses")):
+			return true
+	for prop in ["sedang_lebur", "_sedang_bina", "_sedang_buat", "_membina", "_hologram_aktif"]:
+		if prop in nod and bool(nod.get(prop)):
+			return true
+	return false
+
+## Semak sama ada perabot boleh diputar. Pulangkan {boleh, sebab, posisi, rot}.
+static func semak_putaran(nod: Node2D, rot_baru: int) -> Dictionary:
+	var kunci := kunci_actual_daripada_nod(nod)
+	if kunci.is_empty():
+		return {"boleh": false, "sebab": "Can't rotate this object.", "posisi": nod.global_position, "rot": 0}
+	rot_baru = rotasi_normal(rot_baru)
+	if sedang_proses(nod):
+		return {"boleh": false, "sebab": "Can't rotate while it is processing.", "posisi": nod.global_position, "rot": nod_rot(nod)}
+	var lama := rotasi_nod(nod)
+	var saiz_lama := saiz_dunia(kunci, lama)
+	var saiz_baru := saiz_dunia(kunci, rot_baru)
+	var kiri_atas := nod.global_position - saiz_lama * 0.5
+	var pos_baru := kiri_atas + saiz_baru * 0.5
+	var rect := Rect2(kiri_atas, saiz_baru)
+	var dunia := nod.get_world_2d()
+	var d: Dictionary = data(kunci)
+	if ZonBinaan.rect_kena_zon(dunia, rect):
+		return {"boleh": false, "sebab": "Can't rotate: restricted area.", "posisi": pos_baru, "rot": rot_baru}
+	if bool(d.get("perlu_zon", true)) and not rect_dalam_zon(dunia, rect, nod):
+		return {"boleh": false, "sebab": "Can't rotate: outside build area.", "posisi": pos_baru, "rot": rot_baru}
+	if ada_halangan(nod, dunia, rect):
+		return {"boleh": false, "sebab": "Can't rotate: not enough room.", "posisi": pos_baru, "rot": rot_baru}
+	if bertindih_rancangan(nod, rect):
+		return {"boleh": false, "sebab": "Can't rotate: not enough room.", "posisi": pos_baru, "rot": rot_baru}
+	return {"boleh": true, "sebab": "", "posisi": pos_baru, "rot": rot_baru}
+
+static func nod_rot(nod: Node) -> int:
+	return rotasi_nod(nod)
+
+static func rect_dalam_zon(dunia: World2D, tapak: Rect2, kecuali: Node = null) -> bool:
+	if dunia == null:
+		return false
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return false
+	var params := PhysicsPointQueryParameters2D.new()
+	params.collide_with_areas = true
+	params.collide_with_bodies = false
+	params.collision_mask = 4
+	if kecuali is CollisionObject2D:
+		params.exclude = [(kecuali as CollisionObject2D).get_rid()]
+	var tapak_dalam := tapak.grow(-1.0)
+	if tapak_dalam.size.x <= 0.0 or tapak_dalam.size.y <= 0.0:
+		return false
+	var lajur: int = clampi(ceili(tapak_dalam.size.x / 4.0) + 1, 2, 10)
+	var baris: int = clampi(ceili(tapak_dalam.size.y / 4.0) + 1, 2, 10)
+	for i in range(lajur):
+		for j in range(baris):
+			var t := Vector2(float(i) / float(lajur - 1), float(j) / float(baris - 1))
+			params.position = tapak_dalam.position + tapak_dalam.size * t
+			var ada := false
+			for hasil in ruang.intersect_point(params, 8):
+				var kawasan := hasil.get("collider") as Node
+				if kawasan != null and kawasan.get_collision_layer_value(3):
+					ada = true
+					break
+			if not ada:
+				return false
+	return true
+
+static func ada_halangan(nod: Node2D, dunia: World2D, tapak: Rect2) -> bool:
+	if dunia == null:
+		return false
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return false
+	var bentuk := RectangleShape2D.new()
+	bentuk.size = Vector2(maxf(1.0, tapak.size.x), maxf(1.0, tapak.size.y))
+	var params := PhysicsShapeQueryParameters2D.new()
+	params.shape = bentuk
+	params.transform = Transform2D(0.0, tapak.get_center())
+	params.collision_mask = 1 | 2 | 8
+	params.collide_with_bodies = true
+	params.collide_with_areas = true
+	var kecuali: Array[RID] = []
+	if nod is CollisionObject2D:
+		kecuali.append((nod as CollisionObject2D).get_rid())
+	_kumpul_rid(nod, kecuali)
+	params.exclude = kecuali
+	for hasil in ruang.intersect_shape(params, 16):
+		var kol = hasil.get("collider")
+		if kol == null or not is_instance_valid(kol):
+			continue
+		if not (kol is Node):
+			continue
+		if kol == nod or nod.is_ancestor_of(kol):
+			continue
+		var n: Node = kol
+		if n.is_in_group("Player") or (n.get_parent() != null and n.get_parent().is_in_group("Player")):
+			continue
+		return true
+	return false
+
+static func _kumpul_rid(nod: Node, senarai: Array[RID]) -> void:
+	for anak in nod.get_children():
+		if anak is CollisionObject2D:
+			senarai.append((anak as CollisionObject2D).get_rid())
+		_kumpul_rid(anak, senarai)
+
+static func bertindih_rancangan(nod: Node, tapak: Rect2) -> bool:
+	if not nod.is_inside_tree():
+		return false
+	for lain in nod.get_tree().get_nodes_in_group(KUMPULAN_RANCANGAN):
+		if lain == nod or not is_instance_valid(lain) or lain.is_queued_for_deletion():
+			continue
+		var t := _tapak_nod(lain)
+		if t.size.x <= 0.0 or t.size.y <= 0.0:
+			continue
+		if tapak.intersects(t):
+			return true
+	return false
+
+static func _tapak_nod(nod: Node) -> Rect2:
+	var area = nod.get("area_penderia")
+	if not (area is Area2D) or not is_instance_valid(area):
+		return Rect2()
+	var hasil := Rect2()
+	var ada := false
+	for anak in _semua_kolider(area):
+		if not (anak is CollisionShape2D) or anak.shape == null:
+			continue
+		var bentuk := anak as CollisionShape2D
+		var setempat: Rect2 = bentuk.shape.get_rect()
+		var kotak := _aabb_daripada_transform(setempat, bentuk.global_transform)
+		hasil = kotak if not ada else hasil.merge(kotak)
+		ada = true
+	return hasil
+
+static func _semua_kolider(nod: Node) -> Array:
+	var senarai: Array = []
+	for anak in nod.get_children():
+		if anak is CollisionShape2D:
+			senarai.append(anak)
+		else:
+			senarai.append_array(_semua_kolider(anak))
+	return senarai
+
+static func _aabb_daripada_transform(kotak: Rect2, xf: Transform2D) -> Rect2:
+	var sudut := [
+		xf * kotak.position,
+		xf * Vector2(kotak.end.x, kotak.position.y),
+		xf * kotak.end,
+		xf * Vector2(kotak.position.x, kotak.end.y),
+	]
+	var min_v: Vector2 = sudut[0]
+	var maks_v: Vector2 = sudut[0]
+	for t in sudut:
+		min_v = min_v.min(t)
+		maks_v = maks_v.max(t)
+	return Rect2(min_v, maks_v - min_v)

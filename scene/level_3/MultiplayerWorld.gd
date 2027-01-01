@@ -1,4 +1,5 @@
 extends Node
+const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 
 ## Sinkron multiplayer dalam level:
 ## - Hantar posisi pemain tempatan ke server.
@@ -3076,6 +3077,9 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "factory_ralat":
 		_main_kesan_factory_ralat(data)
 		return
+	if jenis == "perabot_putar":
+		_main_kesan_perabot_putar(data)
+		return
 	if jenis == "kapal_upgrade_ralat" or jenis == "kapal_upgrade_siap":
 		_main_kesan_kapal_upgrade(data)
 		return
@@ -3138,6 +3142,7 @@ func _main_kesan_research_bina(data: Dictionary) -> void:
 	meja.set_meta("server_spawned", true)
 	induk.add_child(meja)
 	meja.global_position = pos
+	JADUAL.guna_putaran(meja, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 2))
 	var hpmax := int(data.get("hp_maks", hp_val))
 	if hpmax < 1:
@@ -3312,6 +3317,7 @@ func _main_kesan_factory_bina(data: Dictionary) -> void:
 	kilang.set_meta("server_spawned", true)
 	induk.add_child(kilang)
 	kilang.global_position = pos
+	JADUAL.guna_putaran(kilang, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 2))
 	var hpmax := int(data.get("hp_maks", hp_val))
 	if hpmax < 1:
@@ -3452,6 +3458,7 @@ func _main_kesan_inverter_bina(data: Dictionary) -> void:
 	inv.set_meta("server_spawned", true)
 	induk.add_child(inv)
 	inv.global_position = pos
+	JADUAL.guna_putaran(inv, int(data.get("rotasi", data.get("rot", 0))))
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di("bina_siap", pos, -3.0)
@@ -3696,6 +3703,7 @@ func _main_kesan_upgrade_station_bina(data: Dictionary) -> void:
 	stesen.set_meta("server_spawned", true)
 	induk.add_child(stesen)
 	stesen.global_position = pos
+	JADUAL.guna_putaran(stesen, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 2))
 	stesen.set_meta("hp_serangan", hp_val)
 	var hpmax := hp_val
@@ -3886,6 +3894,7 @@ func _main_kesan_storage_bina(data: Dictionary) -> void:
 	peti.set_meta("server_spawned", true)
 	induk.add_child(peti)
 	peti.global_position = pos
+	JADUAL.guna_putaran(peti, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 2))
 	peti.set_meta("hp_serangan", hp_val)
 	var hpmax := maxi(hp_val, 2)
@@ -4012,6 +4021,7 @@ func _main_kesan_charging_station_bina(data: Dictionary) -> void:
 	charger.set_meta("server_spawned", true)
 	induk.add_child(charger)
 	charger.global_position = pos
+	JADUAL.guna_putaran(charger, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 2))
 	charger.set_meta("hp_serangan", hp_val)
 	var hpmax := hp_val
@@ -4064,6 +4074,7 @@ func _main_kesan_fabricator_bina(data: Dictionary) -> void:
 	fab.set_meta("server_spawned", true)
 	induk.add_child(fab)
 	fab.global_position = pos
+	JADUAL.guna_putaran(fab, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 2))
 	fab.set_meta("hp_serangan", hp_val)
 	var hpmax := hp_val
@@ -4168,6 +4179,7 @@ func _main_kesan_solar_bina(data: Dictionary) -> void:
 	var solar := scene.instantiate() as Node2D
 	induk.add_child(solar)
 	solar.global_position = pos
+	JADUAL.guna_putaran(solar, int(data.get("rotasi", data.get("rot", 0))))
 	solar.set_meta("server_spawned", true)
 	var hp_val := int(data.get("hp", 2))
 	solar.set_meta("hp_serangan", hp_val)
@@ -4310,6 +4322,7 @@ func _main_kesan_turret_bina(data: Dictionary) -> void:
 	turret.set_meta("server_spawned", true)
 	induk.add_child(turret)
 	turret.global_position = pos
+	JADUAL.guna_putaran(turret, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 15))
 	if hp_val < 1:
 		hp_val = 15
@@ -6457,7 +6470,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _ib in inv_arr:
 			if typeof(_ib) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_inverter_bina({"x": float(_ib.get("x", 0.0)), "y": float(_ib.get("y", 0.0))})
+			_main_kesan_inverter_bina({"x": float(_ib.get("x", 0.0)), "y": float(_ib.get("y", 0.0)), "rot": int(_ib.get("rot", 0))})
 	var plan_inv_arr = data.get("plan_inverter", [])
 	if plan_inv_arr is Array:
 		for _pp in plan_inv_arr:
@@ -6469,7 +6482,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _sp in solar_arr:
 			if typeof(_sp) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0)), "hp": int(_sp.get("hp", 2))})
+			_main_kesan_solar_bina({"x": float(_sp.get("x", 0.0)), "y": float(_sp.get("y", 0.0)), "hp": int(_sp.get("hp", 2)), "rot": int(_sp.get("rot", 0))})
 	var plan_solar_arr = data.get("plan_solar", [])
 	if plan_solar_arr is Array:
 		for _spl in plan_solar_arr:
@@ -6505,13 +6518,13 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _cs in charging_station_arr:
 			if typeof(_cs) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_charging_station_bina({"x": float(_cs.get("x", 0.0)), "y": float(_cs.get("y", 0.0)), "hp": int(_cs.get("hp", 2))})
+			_main_kesan_charging_station_bina({"x": float(_cs.get("x", 0.0)), "y": float(_cs.get("y", 0.0)), "hp": int(_cs.get("hp", 2)), "rot": int(_cs.get("rot", 0))})
 	var fabricator_pemain_arr = data.get("fabricator_pemain", [])
 	if fabricator_pemain_arr is Array:
 		for _fp in fabricator_pemain_arr:
 			if typeof(_fp) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_fabricator_bina({"x": float(_fp.get("x", 0.0)), "y": float(_fp.get("y", 0.0)), "hp": int(_fp.get("hp", 2)), "craft": _fp.get("craft", {})})
+			_main_kesan_fabricator_bina({"x": float(_fp.get("x", 0.0)), "y": float(_fp.get("y", 0.0)), "hp": int(_fp.get("hp", 2)), "craft": _fp.get("craft", {}), "rot": int(_fp.get("rot", 0))})
 	var plan_upgrade_station_arr = data.get("plan_upgrade_station", [])
 	if plan_upgrade_station_arr is Array:
 		for _pus in plan_upgrade_station_arr:
@@ -6523,13 +6536,13 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _us in upgrade_station_arr:
 			if typeof(_us) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_upgrade_station_bina({"x": float(_us.get("x", 0.0)), "y": float(_us.get("y", 0.0)), "hp": int(_us.get("hp", 2))})
+			_main_kesan_upgrade_station_bina({"x": float(_us.get("x", 0.0)), "y": float(_us.get("y", 0.0)), "hp": int(_us.get("hp", 2)), "rot": int(_us.get("rot", 0))})
 	var kitchen_pemain_arr = data.get("kitchen_pemain", [])
 	if kitchen_pemain_arr is Array:
 		for _kp in kitchen_pemain_arr:
 			if typeof(_kp) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_kitchen_bina({"x": float(_kp.get("x", 0.0)), "y": float(_kp.get("y", 0.0)), "hp": int(_kp.get("hp", 2)), "craft": _kp.get("craft", {})})
+			_main_kesan_kitchen_bina({"x": float(_kp.get("x", 0.0)), "y": float(_kp.get("y", 0.0)), "hp": int(_kp.get("hp", 2)), "craft": _kp.get("craft", {}), "rot": int(_kp.get("rot", 0))})
 	var fabricator_neutral_arr = data.get("fabricator_neutral", [])
 	if fabricator_neutral_arr is Array:
 		for _fn in fabricator_neutral_arr:
@@ -6547,7 +6560,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _sm in smelter_pemain_arr:
 			if typeof(_sm) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_smelter_bina({"x": float(_sm.get("x", 0.0)), "y": float(_sm.get("y", 0.0)), "hp": int(_sm.get("hp", 2))})
+			_main_kesan_smelter_bina({"x": float(_sm.get("x", 0.0)), "y": float(_sm.get("y", 0.0)), "hp": int(_sm.get("hp", 2)), "rot": int(_sm.get("rot", 0))})
 	var plan_storage_arr = data.get("plan_storage", [])
 	if plan_storage_arr is Array:
 		for _spl in plan_storage_arr:
@@ -6564,6 +6577,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 				"y": float(_st.get("y", 0.0)),
 				"hp": int(_st.get("hp", 2)),
 				"simpanan": _st.get("simpanan", []),
+				"rot": int(_st.get("rot", 0)),
 			})
 	var plan_turret_arr = data.get("plan_turret", [])
 	if plan_turret_arr is Array:
@@ -6576,7 +6590,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _tr in turret_arr:
 			if typeof(_tr) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_turret_bina({"x": float(_tr.get("x", 0.0)), "y": float(_tr.get("y", 0.0)), "hp": int(_tr.get("hp", 15)), "hp_maks": 15})
+			_main_kesan_turret_bina({"x": float(_tr.get("x", 0.0)), "y": float(_tr.get("y", 0.0)), "hp": int(_tr.get("hp", 15)), "hp_maks": 15, "rotasi": int(_tr.get("rot", 0))})
 	var plan_research_arr = data.get("plan_research", [])
 	if plan_research_arr is Array:
 		for _pr in plan_research_arr:
@@ -6588,7 +6602,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _rs in research_arr:
 			if typeof(_rs) != TYPE_DICTIONARY:
 				continue
-			_main_kesan_research_bina({"x": float(_rs.get("x", 0.0)), "y": float(_rs.get("y", 0.0)), "hp": int(_rs.get("hp", 2)), "hp_maks": int(_rs.get("hp_maks", _rs.get("hp", 2)))})
+			_main_kesan_research_bina({"x": float(_rs.get("x", 0.0)), "y": float(_rs.get("y", 0.0)), "hp": int(_rs.get("hp", 2)), "hp_maks": int(_rs.get("hp_maks", _rs.get("hp", 2))), "rot": int(_rs.get("rot", 0))})
 	var penyelidikan_snap = data.get("penyelidikan", {})
 	if typeof(penyelidikan_snap) == TYPE_DICTIONARY and not (penyelidikan_snap as Dictionary).is_empty():
 		_main_kesan_research_state(penyelidikan_snap)
@@ -6607,7 +6621,30 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 				"x": float(_fa.get("x", 0.0)), "y": float(_fa.get("y", 0.0)),
 				"hp": int(_fa.get("hp", 2)), "hp_maks": int(_fa.get("hp_maks", _fa.get("hp", 2))),
 				"hologram": _fa.get("hologram", {}),
+				"rot": int(_fa.get("rot", 0)),
 			})
+
+func _main_kesan_perabot_putar(data: Dictionary) -> void:
+	var pos_lama := Vector2(float(data.get("x_lama", data.get("x", 0.0))), float(data.get("y_lama", data.get("y", 0.0))))
+	var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rot := int(data.get("rot", 0))
+	var kumpulan := ["Furniture", "PowerInverter", "StesenCas", "Smelter", "Kitchen", "SolarModule", "Storage", "Turret", "ResearchTable", "SpaceFactory", "UpgradeStation"]
+	var nod: Node2D = null
+	var jarak_terbaik := 9.0
+	for nama in kumpulan:
+		for n in get_tree().get_nodes_in_group(nama):
+			if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+				continue
+			var jarak := (n as Node2D).global_position.distance_to(pos_lama)
+			if jarak <= jarak_terbaik:
+				jarak_terbaik = jarak
+				nod = n as Node2D
+	if nod == null:
+		return
+	nod.global_position = pos_baru
+	JADUAL.guna_putaran(nod, rot)
+	if nod.has_method("imbas_menggunakan_skala_inspector"):
+		nod.call("imbas_menggunakan_skala_inspector")
 
 func _main_kesan_smelter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
@@ -6859,6 +6896,7 @@ func _main_kesan_kitchen_bina(data: Dictionary) -> void:
 	kitchen.set_meta("server_spawned", true)
 	induk.add_child(kitchen)
 	kitchen.global_position = pos
+	JADUAL.guna_putaran(kitchen, int(data.get("rotasi", data.get("rot", 0))))
 	var hp_val := int(data.get("hp", 2))
 	kitchen.set_meta("hp_serangan", hp_val)
 	var hpmax := hp_val
@@ -7023,6 +7061,7 @@ func _main_kesan_smelter_bina(data: Dictionary) -> void:
 	smelter.set_meta("server_spawned", true)
 	induk.add_child(smelter)
 	smelter.global_position = pos
+	JADUAL.guna_putaran(smelter, int(data.get("rotasi", data.get("rot", 0))))
 	var craft = data.get("craft", {})
 	if not (typeof(craft) == TYPE_DICTIONARY) or craft.is_empty():
 		craft = {"resipi": 0, "kuantiti": 1, "sedang": false, "berhenti": false, "baki": 0, "jumlah": 0, "unit_selesai": 0, "masa": 0.0, "hasil": [], "has_power": true}

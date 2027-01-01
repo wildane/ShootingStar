@@ -57,6 +57,8 @@ func _muat_inverter() -> void:
 		var inv := scene.instantiate() as Node2D
 		induk.add_child(inv)
 		inv.global_position = Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		inv.rotation = deg_to_rad(float(int(e.get("rot", 0))))
+		JADUAL.sedia_actual(inv)
 		inv.set_meta("server_spawned", true)
 
 func _simpan_inverter() -> void:
@@ -70,7 +72,7 @@ func _simpan_inverter() -> void:
 			continue
 		if n.is_queued_for_deletion():
 			continue
-		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y})
+		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "rot": JADUAL.rotasi_nod(n)})
 	var f := FileAccess.open(FAIL_INVERTER, FileAccess.WRITE)
 	if f == null:
 		return
@@ -121,12 +123,15 @@ func _muat_solar() -> void:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var hp_val := int(e.get("hp", 2))
-		_solar.append({"x": pos.x, "y": pos.y, "hp": hp_val})
+		var rot_val := int(e.get("rot", 0))
+		_solar.append({"x": pos.x, "y": pos.y, "hp": hp_val, "rot": rot_val})
 		if scene == null or induk == null:
 			continue
 		var solar := scene.instantiate() as Node2D
 		induk.add_child(solar)
 		solar.global_position = pos
+		solar.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(solar)
 		solar.set_meta("server_spawned", true)
 		solar.set_meta("hp_serangan", hp_val)
 		var hpmax := hp_val

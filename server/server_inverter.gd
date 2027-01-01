@@ -48,6 +48,7 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -87,11 +88,13 @@ func _inverter_bina(id: int, data: Dictionary) -> void:
 	var inv := scene.instantiate() as Node2D
 	induk.add_child(inv)
 	inv.global_position = pos
+	inv.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(inv)
 	inv.set_meta("server_spawned", true)
 	_skill_catat_klien(id, "power_use", 1)
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
-			_hantar(cid, {"type": "kesan", "kesan": "inverter_bina", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "inverter_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 	_hantar_inventori(id)
 	_hapus_plan_pada(pos)
 	_simpan_inverter()

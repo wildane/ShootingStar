@@ -1,4 +1,5 @@
 extends "res://server/server_dron.gd"
+const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 
 ## Modul grid binaan server: simpan/muat grid, tap build dan siaran grid.
 
@@ -175,3 +176,4 @@ func _hantar_grid_semua_jika_berubah() -> void:
 	_grid_cetak_terakhir = cetak
 	_hantar_grid_data(data_grid)
 	_simpan_grid_data(data_grid)
+

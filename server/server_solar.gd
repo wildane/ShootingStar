@@ -166,6 +166,7 @@ func _solar_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -204,6 +205,8 @@ func _solar_bina(id: int, data: Dictionary) -> void:
 	var solar := scene.instantiate() as Node2D
 	induk.add_child(solar)
 	solar.global_position = pos
+	solar.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(solar)
 	solar.set_meta("server_spawned", true)
 	var hp_maks := 2
 	if RepairStrukturRef != null:
@@ -212,9 +215,9 @@ func _solar_bina(id: int, data: Dictionary) -> void:
 	solar.set_meta(RepairStrukturRef.KUNCI_MAKS, hp_maks)
 	for cid in _klien.keys():
 		if _klien[cid]["siap"]:
-			_hantar(cid, {"type": "kesan", "kesan": "solar_bina", "x": pos.x, "y": pos.y, "hp": hp_maks})
+			_hantar(cid, {"type": "kesan", "kesan": "solar_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "rot": rotasi})
 	_hantar_inventori(id)
-	_solar.append({"x": pos.x, "y": pos.y, "hp": hp_maks})
+	_solar.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "rot": rotasi})
 	_simpan_solar()
 	# Buang plan solar jika ada pada posisi ini.
 	var i := 0
@@ -225,6 +228,6 @@ func _solar_bina(id: int, data: Dictionary) -> void:
 			i += 1
 	_simpan_solar_plan()
 	for kid in _klien.keys():
-		_hantar(int(kid), {"type": "kesan", "kesan": "solar_plan_hapus", "x": pos.x, "y": pos.y})
+		_hantar(int(kid), {"type": "kesan", "kesan": "solar_plan_hapus", "x": pos.x, "y": pos.y, "rot": rotasi})
 	PowerGrid.tanda_kotor_semua("solar_bina")
 	_hantar_power()

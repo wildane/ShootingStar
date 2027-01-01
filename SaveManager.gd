@@ -6,6 +6,7 @@ const BAR_HP_STRUKTUR := preload("res://scene/level_3/build_system/BarHpStruktur
 const KESAN_RETAK_STRUKTUR := preload("res://scene/level_3/build_system/KesanRetak.gd")
 # Untuk kumpulan plan yang masih berdiri (plan perabot belum dibina).
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
+const JADUAL_PERABOT := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const GunUpgradeRef := preload("res://scene/astro/GunUpgrade.gd")
@@ -402,6 +403,7 @@ func _kumpul_data_state() -> Dictionary:
 			"scene_path": laluan_preview,
 			"pos_x": nod_dunia.global_position.x,
 			"pos_y": nod_dunia.global_position.y,
+			"rotation": JADUAL_PERABOT.rotasi_preview(nod_dunia),
 		})
 
 	# 1d. Part 14: beg barang yang belum despawn (posisi, kandungan, baki masa).
@@ -698,6 +700,9 @@ func load_game(scene_aktif: Node = null):
 			obj_instance.global_position = Vector2(data.get("pos_x", 0.0), data.get("pos_y", 0.0))
 			obj_instance.scene_file_path = path_fail
 			y_sort_node.add_child(obj_instance)
+			# Orientasi perabot: save lama tiada kunci rotation -> guna lalai 0.
+			if data.has("rotation") and not JADUAL_PERABOT.kunci_actual_daripada_nod(obj_instance).is_empty():
+				JADUAL_PERABOT.guna_putaran(obj_instance, int(data.get("rotation", 0)))
 			# Pulihkan HP/tenaga objek selepas _ready.
 			_pakai_data_objek(obj_instance, data)
 
@@ -1071,6 +1076,7 @@ func _pulihkan_rancangan(y_sort_node: Node, senarai) -> void:
 		y_sort_node.add_child(nod)
 		nod.scene_file_path = laluan
 		nod.global_position = Vector2(float(data.get("pos_x", 0.0)), float(data.get("pos_y", 0.0)))
+		JADUAL_PERABOT.guna_putaran(nod, int(data.get("rotation", 0)))
 		var rancangan = nod.get("rancangan")
 		if not (rancangan is Node) or not rancangan.has_method("mulakan"):
 			nod.queue_free()

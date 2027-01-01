@@ -27,12 +27,15 @@ func _muat_charging_station() -> void:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var hp_val := int(e.get("hp", RepairStrukturRef.HP_LALAI))
-		_charging_station.append({"x": pos.x, "y": pos.y, "hp": hp_val})
+		var rot_val := int(e.get("rot", 0))
+		_charging_station.append({"x": pos.x, "y": pos.y, "hp": hp_val, "rot": rot_val})
 		if scene == null or induk == null:
 			continue
 		var charger := scene.instantiate() as Node2D
 		induk.add_child(charger)
 		charger.global_position = pos
+		charger.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(charger)
 		charger.set_meta("server_spawned", true)
 		charger.set_meta(RepairStrukturRef.KUNCI_HP, hp_val)
 		var hpmax := RepairStrukturRef.hp_maks(charger)
@@ -55,7 +58,7 @@ func _simpan_charging_station() -> void:
 		if n.is_queued_for_deletion():
 			continue
 		var hp_val := int(n.get_meta("hp_serangan", RepairStrukturRef.HP_LALAI))
-		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val})
+		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val, "rot": JADUAL.rotasi_nod(n)})
 	var f := FileAccess.open(FAIL_CHARGER, FileAccess.WRITE)
 	if f == null:
 		return
@@ -242,6 +245,7 @@ func _charging_station_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -289,6 +293,8 @@ func _charging_station_bina(id: int, data: Dictionary) -> void:
 	var charger := scene.instantiate() as Node2D
 	induk.add_child(charger)
 	charger.global_position = pos
+	charger.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(charger)
 	charger.set_meta("server_spawned", true)
 	var hp_maks := RepairStrukturRef.hp_maks(charger)
 	charger.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
@@ -301,11 +307,11 @@ func _charging_station_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_charging_station_plan()
-	_charging_station.append({"x": pos.x, "y": pos.y, "hp": hp_maks})
+	_charging_station.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "rot": rotasi})
 	_simpan_charging_station()
 	_hantar_inventori(id)
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "charging_station_bina", "x": pos.x, "y": pos.y, "hp": hp_maks})
-			_hantar(cid, {"type": "kesan", "kesan": "charging_station_plan_hapus", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "charging_station_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "rot": rotasi})
+			_hantar(cid, {"type": "kesan", "kesan": "charging_station_plan_hapus", "x": pos.x, "y": pos.y, "rot": rotasi})

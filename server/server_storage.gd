@@ -127,12 +127,15 @@ func _muat_storage() -> void:
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var hp_val := int(e.get("hp", RepairStrukturRef.HP_LALAI))
 		var simpanan: Array = _storage_bersih_simpanan(e.get("simpanan", []))
-		_storage.append({"x": pos.x, "y": pos.y, "hp": hp_val, "simpanan": simpanan})
+		var rot_val := int(e.get("rot", 0))
+		_storage.append({"x": pos.x, "y": pos.y, "hp": hp_val, "simpanan": simpanan, "rot": rot_val})
 		if scene == null or induk == null:
 			continue
 		var peti := scene.instantiate() as Node2D
 		induk.add_child(peti)
 		peti.global_position = pos
+		peti.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(peti)
 		peti.set_meta("server_spawned", true)
 		peti.set_meta(RepairStrukturRef.KUNCI_HP, hp_val)
 		var hpmax := RepairStrukturRef.hp_maks(peti)
@@ -375,6 +378,7 @@ func _storage_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -421,6 +425,8 @@ func _storage_bina(id: int, data: Dictionary) -> void:
 	var peti := scene.instantiate() as Node2D
 	induk.add_child(peti)
 	peti.global_position = pos
+	peti.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(peti)
 	peti.set_meta("server_spawned", true)
 	var hp_maks := RepairStrukturRef.hp_maks(peti)
 	peti.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
@@ -432,14 +438,14 @@ func _storage_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_storage_plan()
-	_storage.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "simpanan": []})
+	_storage.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "simpanan": [], "rot": rotasi})
 	_simpan_storage()
 	_hantar_inventori(id)
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "storage_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "simpanan": []})
-			_hantar(cid, {"type": "kesan", "kesan": "storage_plan_hapus", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "storage_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "simpanan": [], "rot": rotasi})
+			_hantar(cid, {"type": "kesan", "kesan": "storage_plan_hapus", "x": pos.x, "y": pos.y, "rot": rotasi})
 	print("[Server] Storage dibina di ", pos)
 
 func _storage_repair(id: int, data: Dictionary) -> void:

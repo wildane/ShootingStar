@@ -1,5 +1,7 @@
 extends Node2D
 
+const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
+
 @onready var sprite = $Sprite2D
 @onready var area_penderia = $Area2D 
 
@@ -7,6 +9,7 @@ var boleh_pasang: bool = false
 
 func _ready() -> void:
 	z_index = 100 
+	JADUAL.sedia_preview(self)
 	if sprite:
 		sprite.modulate = Color(1.0, 0.3, 0.3, 0.5) # Mula dengan MERAH (Sistem Fabricator)
 
@@ -18,11 +21,18 @@ func _physics_process(_delta: float) -> void:
 	# _physics_process wajib digunakan supaya pengiraan saiz Scale dari Inspector 
 	# disinkronasikan dengan tepat oleh enjin fizik Godot tanpa herotan.
 	if mod_pembinaan_aktif():
+		JADUAL.snap_preview(self)
 		imbas_menggunakan_skala_inspector()
 
 func mod_pembinaan_aktif() -> bool:
 	# Memastikan imbasan hanya berjalan semasa mod bina Fabricator aktif
 	return is_instance_valid(area_penderia)
+
+func putar_90() -> int:
+	return JADUAL.putar_preview(self)
+
+func snap_grid() -> void:
+	JADUAL.snap_preview(self)
 
 func imbas_menggunakan_skala_inspector() -> void:
 	# Ambil data objek yang bertindih (Godot automatik gandakan saiz ikut Scale Inspector)

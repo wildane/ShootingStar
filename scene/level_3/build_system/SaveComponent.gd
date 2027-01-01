@@ -9,6 +9,11 @@ func get_data() -> Dictionary:
 		"pos_x": parent.global_position.x,
 		"pos_y": parent.global_position.y
 	}
+	# Orientasi perabot grid (0/90/180/270). Save lama tanpa kunci ini guna lalai 0.
+	if parent is Node2D and (parent.is_in_group("Furniture") or parent.has_meta("perabot_kunci")):
+		var darjah := int(round(rad_to_deg(parent.rotation)))
+		darjah = ((darjah % 360) + 360) % 360
+		data["rotation"] = int(round(float(darjah) / 90.0)) * 90 % 360
 	# Objek yang ada HP/tenaga turut disimpan.
 	if "hp" in parent:
 		data["hp"] = parent.hp

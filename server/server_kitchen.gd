@@ -32,7 +32,8 @@ func _muat_kitchen_pemain() -> void:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var hp_val := int(e.get("hp", RepairStrukturRef.HP_LALAI))
-		var entry := {"x": pos.x, "y": pos.y, "hp": hp_val, "craft": _kitchen_pemain_default()}
+		var rot_val := int(e.get("rot", 0))
+		var entry := {"x": pos.x, "y": pos.y, "hp": hp_val, "craft": _kitchen_pemain_default(), "rot": rot_val}
 		if typeof(e.get("craft", null)) == TYPE_DICTIONARY:
 			entry["craft"] = (e.get("craft", {}) as Dictionary).duplicate(true)
 		_kitchen_pemain_bersihkan(entry)
@@ -42,6 +43,8 @@ func _muat_kitchen_pemain() -> void:
 		var kc := scene.instantiate() as Node2D
 		induk.add_child(kc)
 		kc.global_position = pos
+		kc.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(kc)
 		kc.set_meta("server_spawned", true)
 		kc.set_meta(RepairStrukturRef.KUNCI_HP, hp_val)
 		var hpmax := RepairStrukturRef.hp_maks(kc)
@@ -127,7 +130,7 @@ func _simpan_kitchen_pemain() -> void:
 		var hp_val := int(n.get_meta(RepairStrukturRef.KUNCI_HP, RepairStrukturRef.HP_LALAI))
 		var k2 := "%.1f,%.1f" % [(n as Node2D).global_position.x, (n as Node2D).global_position.y]
 		var craft: Dictionary = craft_map.get(k2, _kitchen_pemain_default())
-		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val, "craft": craft})
+		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val, "craft": craft, "rot": JADUAL.rotasi_nod(n)})
 	var f := FileAccess.open(FAIL_KITCHEN_PEMAIN, FileAccess.WRITE)
 	if f == null:
 		return
@@ -524,6 +527,7 @@ func _kitchen_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -574,6 +578,8 @@ func _kitchen_bina(id: int, data: Dictionary) -> void:
 	var kc := scene.instantiate() as Node2D
 	induk.add_child(kc)
 	kc.global_position = pos
+	kc.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(kc)
 	kc.set_meta("server_spawned", true)
 	var hp_maks := RepairStrukturRef.hp_maks(kc)
 	kc.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
@@ -585,7 +591,7 @@ func _kitchen_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_kitchen_plan()
-	var entry_kc := {"x": pos.x, "y": pos.y, "hp": hp_maks, "craft": _kitchen_pemain_default()}
+	var entry_kc := {"x": pos.x, "y": pos.y, "hp": hp_maks, "craft": _kitchen_pemain_default(), "rot": rotasi}
 	_kitchen_pemain_bersihkan(entry_kc)
 	_kitchen_pemain.append(entry_kc)
 	_simpan_kitchen_pemain()
@@ -593,8 +599,8 @@ func _kitchen_bina(id: int, data: Dictionary) -> void:
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "kitchen_bina", "x": pos.x, "y": pos.y, "hp": hp_maks})
-			_hantar(cid, {"type": "kesan", "kesan": "kitchen_plan_hapus", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "kitchen_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "rot": rotasi})
+			_hantar(cid, {"type": "kesan", "kesan": "kitchen_plan_hapus", "x": pos.x, "y": pos.y, "rot": rotasi})
 	_hantar_kitchen_pemain_state(entry_kc)
 
 func _kitchen_repair(id: int, data: Dictionary) -> void:

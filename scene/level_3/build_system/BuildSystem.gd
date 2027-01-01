@@ -18,6 +18,7 @@ var menu_terbuka: bool = false
 # 🚀 PROSES AWALAN (READY FUNCTION)
 # ==========================================================
 func _ready():
+	add_to_group("BuildSystem")
 	build_button.pressed.connect(_on_build_button_pressed)
 
 	# Set keadaan awal panel (sembunyi/kosong)
@@ -131,6 +132,18 @@ func tutup_menu_cepat():
 	items_panel.scale.x = 0.0
 	items_panel.modulate.a = 0.0
 	items_panel.visible = false
+	build_button.text = ""
+
+## Buka semula senarai perabot (dipanggil butang Cancel panel placement).
+func buka_semula_senarai() -> void:
+	if _dalam_kapal_bina():
+		return
+	menu_terbuka = true
+	_tutup_menu_lain()
+	_posisi_panel()
+	items_panel.visible = true
+	items_panel.scale.x = 1.0
+	items_panel.modulate.a = 1.0
 	build_button.text = ""
 
 # Tutup menu cepat lain (inventori, pilihan dron) supaya tidak bertindih.

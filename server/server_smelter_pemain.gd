@@ -27,6 +27,7 @@ func _muat_smelter_pemain() -> void:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		var rot_val := int(e.get("rot", 0))
 		# Satu posisi hanya boleh ada satu smelter. Rekod pendua lama
 		# (posisi sama) dibuang supaya tidak mencipta nod/beban kuasa hantu.
 		var pendua := false
@@ -43,7 +44,7 @@ func _muat_smelter_pemain() -> void:
 		if typeof(e.get("craft", null)) == TYPE_DICTIONARY:
 			for k in (e.get("craft", {}) as Dictionary).keys():
 				craft[k] = (e.get("craft", {}) as Dictionary)[k]
-		var entry := {"x": pos.x, "y": pos.y, "hp": hp_val, "craft": craft}
+		var entry := {"x": pos.x, "y": pos.y, "hp": hp_val, "craft": craft, "rot": rot_val}
 		for k in craft.keys():
 			entry[k] = craft[k]
 		_smelter_pemain.append(entry)
@@ -52,6 +53,8 @@ func _muat_smelter_pemain() -> void:
 		var smelter := scene.instantiate() as Node2D
 		induk.add_child(smelter)
 		smelter.global_position = pos
+		smelter.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(smelter)
 		smelter.set_meta("server_spawned", true)
 		smelter.set_meta("hp_serangan", hp_val)
 		var hpmax := hp_val
@@ -97,7 +100,7 @@ func _simpan_smelter_pemain() -> void:
 				_smelter_pemain_bersihkan(se)
 				craft = (se.get("craft", _smelter_pemain_default()) as Dictionary).duplicate(true)
 				break
-		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val, "craft": craft})
+		senarai.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "hp": hp_val, "craft": craft, "rot": JADUAL.rotasi_nod(n)})
 	var f := FileAccess.open(FAIL_SMELTER_PEMAIN, FileAccess.WRITE)
 	if f == null:
 		return
@@ -487,6 +490,7 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -545,6 +549,8 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 	var smelter := scene.instantiate() as Node2D
 	induk.add_child(smelter)
 	smelter.global_position = pos
+	smelter.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(smelter)
 	smelter.set_meta("server_spawned", true)
 	var hp_maks := RepairStrukturRef.hp_maks(smelter)
 	smelter.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
@@ -557,7 +563,7 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_smelter_plan()
-	_smelter_pemain.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "craft": _smelter_pemain_default()})
+	_smelter_pemain.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "craft": _smelter_pemain_default(), "rot": rotasi})
 	var entry_smelter: Dictionary = _smelter_pemain[_smelter_pemain.size() - 1]
 	_smelter_pemain_bersihkan(entry_smelter)
 	_simpan_smelter_pemain()
@@ -565,8 +571,8 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "email": email, "craft": entry_smelter.get("craft", _smelter_pemain_default())})
-			_hantar(cid, {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "smelter_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "email": email, "craft": entry_smelter.get("craft", _smelter_pemain_default()), "rot": rotasi})
+			_hantar(cid, {"type": "kesan", "kesan": "smelter_plan_hapus", "x": pos.x, "y": pos.y, "rot": rotasi})
 	# Tolak state awal supaya klien nampak paparan betul serta-merta.
 	_hantar_smelter_pemain_state(entry_smelter)
 

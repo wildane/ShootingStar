@@ -74,7 +74,7 @@ func _research_meja_bersih(mentah) -> Array:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var hp_val := maxi(1, int(e.get("hp", RepairStrukturRef.HP_LALAI)))
-		hasil.append({"x": pos.x, "y": pos.y, "hp": hp_val})
+		hasil.append({"x": pos.x, "y": pos.y, "hp": hp_val, "rot": int(e.get("rot", 0))})
 	return hasil
 
 # ----------------------------------------------------------
@@ -106,9 +106,12 @@ func _muat_research() -> void:
 			continue
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var hp_val := maxi(1, int(e.get("hp", RepairStrukturRef.HP_LALAI)))
+		var rot_val := int(e.get("rot", 0))
 		var meja := scene.instantiate() as Node2D
 		induk.add_child(meja)
 		meja.global_position = pos
+		meja.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(meja)
 		meja.set_meta("server_spawned", true)
 		var hpmax := RepairStrukturRef.hp_maks(meja)
 		if hpmax < 1:
@@ -341,6 +344,7 @@ func _research_bina(id: int, data: Dictionary) -> void:
 		_hantar(id, {"type": "ralat", "mesej": "email kosong"})
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
 	if _dunia == null or not is_instance_valid(_dunia):
 		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"})
 		return
@@ -387,6 +391,8 @@ func _research_bina(id: int, data: Dictionary) -> void:
 	var meja := scene.instantiate() as Node2D
 	induk.add_child(meja)
 	meja.global_position = pos
+	meja.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(meja)
 	meja.set_meta("server_spawned", true)
 	var hp_maks := RepairStrukturRef.hp_maks(meja)
 	if hp_maks < 1:
@@ -400,14 +406,14 @@ func _research_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_research_plan()
-	_research_meja.append({"x": pos.x, "y": pos.y, "hp": hp_maks})
+	_research_meja.append({"x": pos.x, "y": pos.y, "hp": hp_maks, "rot": rotasi})
 	_simpan_research()
 	_hantar_inventori(id)
 	for kid in _klien.keys():
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "research_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "hp_maks": hp_maks})
-			_hantar(cid, {"type": "kesan", "kesan": "research_plan_hapus", "x": pos.x, "y": pos.y})
+			_hantar(cid, {"type": "kesan", "kesan": "research_bina", "x": pos.x, "y": pos.y, "hp": hp_maks, "hp_maks": hp_maks, "rot": rotasi})
+			_hantar(cid, {"type": "kesan", "kesan": "research_plan_hapus", "x": pos.x, "y": pos.y, "rot": rotasi})
 			_hantar(cid, _research_payload())
 	print("[Server] Meja penyelidikan dibina di ", pos)
 
@@ -545,6 +551,7 @@ func _research_snapshot_meja() -> Array:
 			"y": pos.y,
 			"hp": hp_val,
 			"hp_maks": hp_maks,
+			"rot": int(s.get("rot", 0)),
 		})
 	return senarai
 
