@@ -288,6 +288,7 @@ func snap_grid() -> void:
 	JADUAL.snap_preview(self)
 
 func imbas_menggunakan_skala_inspector() -> void:
+	JADUAL.snap_preview(self)
 	# Semakan placement guna footprint body sahaja; trigger tidak dikira.
 	var tapak: Rect2 = JADUAL.tapak_preview(self)
 	var kena_halangan: bool = JADUAL.ada_halangan_letak(self, tapak)

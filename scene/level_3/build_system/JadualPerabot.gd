@@ -10,6 +10,9 @@ extends RefCounted
 ## supaya peraturan SP/MP sama.
 
 const SEL: float = 16.0
+## Toleransi tepi sel: sentuhan tepi / overflow collider 1-2 px tidak dikira
+## sebagai menduduki sel jiran.
+const TOLERANSI_SEL: float = 2.0
 const KUMPULAN_RANCANGAN: String = "RancanganPerabotDiletak"
 const TRIGGER_TAMBAH_BIASA: Vector2 = Vector2(8.0, 8.0)
 const TRIGGER_TAMBAH_LEBAR: Vector2 = Vector2(16.0, 16.0)
@@ -377,30 +380,133 @@ static func kena_zon_larang_preview(p: Node2D) -> bool:
 		return false
 	return ZonBinaan.rect_kena_zon(p.get_world_2d(), tapak)
 
-## Halangan placement: tepat pada footprint body sahaja.
-## Trigger (meta kawasan_trigger / layer 0) dan rancangan tidak dikira.
-## Query dikecilkan 0.25px supaya body yang rapat tepat dengan wall/perabot
-## (sentuh tepi tanpa bertindih) masih dibenarkan.
+## Senarai sel grid 16px yang benar-benar diliputi body. Sel hanya dikira
+## diduduki bila body menembusi bahagian dalam sel melebihi TOLERANSI_SEL;
+## sentuhan tepi dan overflow kecil 1-2 px diabaikan.
+static func sel_diliputi_body(tapak: Rect2, toleransi: float = TOLERANSI_SEL) -> Array[Vector2i]:
+	var hasil: Array[Vector2i] = []
+	if tapak.size.x <= 0.0 or tapak.size.y <= 0.0:
+		return hasil
+	var x0: int = floori(tapak.position.x / SEL) - 1
+	var x1: int = floori(tapak.end.x / SEL) + 1
+	var y0: int = floori(tapak.position.y / SEL) - 1
+	var y1: int = floori(tapak.end.y / SEL) + 1
+	for x in range(x0, x1 + 1):
+		for y in range(y0, y1 + 1):
+			var sel := Rect2(float(x) * SEL, float(y) * SEL, SEL, SEL)
+			var dalam := sel.grow(-toleransi)
+			var kiri: float = maxf(tapak.position.x, dalam.position.x)
+			var kanan: float = minf(tapak.end.x, dalam.end.x)
+			var atas: float = maxf(tapak.position.y, dalam.position.y)
+			var bawah: float = minf(tapak.end.y, dalam.end.y)
+			if kanan - kiri > 0.05 and bawah - atas > 0.05:
+				hasil.append(Vector2i(x, y))
+	return hasil
+
+## Dua tapak bertindih jika ada sel grid yang sama-sama diduduki body.
+static func tapak_bertindih_sel(tapak_a: Rect2, tapak_b: Rect2,
+		toleransi: float = TOLERANSI_SEL) -> bool:
+	var sel_a := sel_diliputi_body(tapak_a, toleransi)
+	if sel_a.is_empty():
+		return false
+	var set_b: Dictionary = {}
+	for s in sel_diliputi_body(tapak_b, toleransi):
+		set_b[s] = true
+	for s in sel_a:
+		if set_b.has(s):
+			return true
+	return false
+
+## Tapak dunia setiap bentuk collider milik badan fizik (bukan trigger Area2D).
+static func tapak_kolider_body(kol: Node) -> Array[Rect2]:
+	var hasil: Array[Rect2] = []
+	if kol == null or not is_instance_valid(kol):
+		return hasil
+	_kumpul_tapak_kolider_body(kol, hasil)
+	return hasil
+
+static func _kumpul_tapak_kolider_body(nod: Node, hasil: Array[Rect2]) -> void:
+	for anak in nod.get_children():
+		if anak is CollisionShape2D:
+			var cs := anak as CollisionShape2D
+			if cs.disabled or cs.shape == null:
+				continue
+			var kotak: Rect2 = cs.shape.get_rect()
+			if kotak.size.x <= 0.0 or kotak.size.y <= 0.0:
+				continue
+			hasil.append(_aabb_daripada_transform(kotak, cs.global_transform))
+		elif anak is CollisionObject2D:
+			# Jangan ambil bentuk Area2D trigger di bawah badan yang sama.
+			continue
+		else:
+			_kumpul_tapak_kolider_body(anak, hasil)
+
+static func _rect_daripada_sel(sel_senarai: Array[Vector2i]) -> Rect2:
+	if sel_senarai.is_empty():
+		return Rect2()
+	var min_x: int = sel_senarai[0].x
+	var max_x: int = sel_senarai[0].x
+	var min_y: int = sel_senarai[0].y
+	var max_y: int = sel_senarai[0].y
+	for s in sel_senarai:
+		min_x = mini(min_x, s.x)
+		max_x = maxi(max_x, s.x)
+		min_y = mini(min_y, s.y)
+		max_y = maxi(max_y, s.y)
+	return Rect2(float(min_x) * SEL, float(min_y) * SEL,
+		float(max_x - min_x + 1) * SEL, float(max_y - min_y + 1) * SEL)
+
+## Halangan placement: occupancy sel grid 16px.
+## Hanya sel body yang diduduki dinding/pintu (siap atau rancangan) atau badan
+## perabot lain yang menolak. Trigger, lantai, tepi collider dan overflow
+## visual kecil tidak dikira. Preview di-snap dahulu sebelum semakan.
 static func ada_halangan_letak(p: Node2D, tapak: Rect2 = Rect2()) -> bool:
 	if p == null or not is_instance_valid(p) or not p.is_inside_tree():
 		return false
-	var kawasan_tapak := tapak if tapak.has_area() else tapak_preview(p)
+	snap_preview(p)
+	var kawasan_tapak := tapak_preview(p)
+	if not kawasan_tapak.has_area():
+		kawasan_tapak = tapak
 	if not kawasan_tapak.has_area():
 		return false
+	var sel_preview := sel_diliputi_body(kawasan_tapak)
+	if sel_preview.is_empty():
+		return false
+	var set_sel: Dictionary = {}
+	for s in sel_preview:
+		set_sel[s] = true
+
+	# 1) Dinding/pintu BuildGrid: tile siap atau rancangan (pintu dekat pemain
+	# boleh hilang collider sementara, jadi grid simpanan ini penting).
+	for grid in p.get_tree().get_nodes_in_group("BuildGrid"):
+		if grid == null or not is_instance_valid(grid):
+			continue
+		if grid.has_method("ada_dinding_di_sel"):
+			for s in sel_preview:
+				if bool(grid.call("ada_dinding_di_sel", s)):
+					return true
+		elif "_tile" in grid:
+			var jtile = grid.get("_tile")
+			var jrancang = grid.get("_rancang")
+			for s in sel_preview:
+				var j: int = int((jtile as Dictionary).get(s, -1)) if typeof(jtile) == TYPE_DICTIONARY else -1
+				var r: int = int((jrancang as Dictionary).get(s, -1)) if typeof(jrancang) == TYPE_DICTIONARY else -1
+				if j == 1 or j == 2 or r == 1 or r == 2:
+					return true
+
+	# 2) Badan fizik (wall/perabot lama/neutral) di sekitar sel body.
 	var dunia := p.get_world_2d()
 	if dunia == null:
 		return false
 	var ruang := dunia.direct_space_state
 	if ruang == null:
 		return false
-	var tapak_query := kawasan_tapak.grow(-0.25)
-	if tapak_query.size.x <= 0.0 or tapak_query.size.y <= 0.0:
-		return false
+	var query_rect := _rect_daripada_sel(sel_preview)
 	var bentuk := RectangleShape2D.new()
-	bentuk.size = tapak_query.size
+	bentuk.size = query_rect.size
 	var params := PhysicsShapeQueryParameters2D.new()
 	params.shape = bentuk
-	params.transform = Transform2D(0.0, tapak_query.get_center())
+	params.transform = Transform2D(0.0, query_rect.get_center())
 	params.collision_mask = 1 | 2 | 8
 	params.collide_with_bodies = true
 	params.collide_with_areas = true
@@ -409,19 +515,26 @@ static func ada_halangan_letak(p: Node2D, tapak: Rect2 = Rect2()) -> bool:
 		kecuali.append((p as CollisionObject2D).get_rid())
 	_kumpul_rid(p, kecuali)
 	params.exclude = kecuali
-	for hasil in ruang.intersect_shape(params, 32):
+	for hasil in ruang.intersect_shape(params, 256):
 		var kol = hasil.get("collider")
-		if kol == null or not is_instance_valid(kol):
+		if kol == null or not is_instance_valid(kol) or not (kol is Node):
 			continue
-		if not (kol is Node):
+		var nod_kol := kol as Node
+		if nod_kol == p or p.is_ancestor_of(nod_kol):
 			continue
-		if kol == p or p.is_ancestor_of(kol):
+		if nod_kol is CharacterBody2D or nod_kol is Area2D:
+			# Pemain/trigger bukan body pejal perabot.
 			continue
-		if kol is Area2D and (kol as Area2D).has_meta("kawasan_trigger"):
+		if nod_kol.is_in_group("Player") or (nod_kol.get_parent() != null and nod_kol.get_parent().is_in_group("Player")):
 			continue
-		if (kol as Node).is_in_group(KUMPULAN_RANCANGAN):
+		if nod_kol.is_in_group(KUMPULAN_RANCANGAN):
 			continue
-		return true
+		if not (nod_kol is CollisionObject2D):
+			continue
+		for t in tapak_kolider_body(nod_kol):
+			for s in sel_diliputi_body(t):
+				if set_sel.has(s):
+					return true
 	return false
 
 static func snap_preview(p: Node2D) -> void:

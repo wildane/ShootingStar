@@ -49,6 +49,7 @@ const LAYER_ZON_BINA: int = 4
 # jadi badan pemain ditapis melalui kumpulan "Player".
 const MASK_BADAN_PERABOT: int = 1
 const RANCANGAN_PERABOT := preload("res://scene/level_3/build_system/RancanganPerabot.gd")
+const JADUAL_PERABOT := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 const JARAK_BUKA_PINTU: float = 22.0
 
 # Pembinaan / nyahbina: tile dirancang (hijau/merah) dahulu, kemudian dibina
@@ -1471,10 +1472,18 @@ func boleh_bina(g: Vector2i) -> bool:
 			return true
 	return false
 
+## Dinding atau pintu (siap atau masih dirancang) sedang menduduki sel ini.
+func ada_dinding_di_sel(g: Vector2i) -> bool:
+	var j: int = int(_tile.get(g, -1))
+	if j == JENIS_DINDING or j == JENIS_PINTU:
+		return true
+	var r: int = int(_rancang.get(g, -1))
+	return r == JENIS_DINDING or r == JENIS_PINTU
+
 # Adakah sel grid ini diduduki perabot - sama ada yang sudah siap didirikan
-# atau yang masih berstatus rancangan (kad hijau)? Semakan dibuat pada ruang
-# dunia, kerana perabot boleh lebih besar daripada satu sel dan tidak disimpan
-# dalam grid.
+# atau yang masih berstatus rancangan (kad hijau)? Semakan guna occupancy sel:
+# hanya sel yang benar-benar diliputi body (dengan toleransi tepi 2px), jadi
+# perabot lama yang tidak selari grid tidak menyekat sel jiran yang kosong.
 func ada_perabot_di_sel(g: Vector2i) -> bool:
 	var tengah := to_global(_tengah_sel(g))
 	var sel := Rect2(tengah - Vector2(SAIZ_SEL, SAIZ_SEL) * 0.5, Vector2(SAIZ_SEL, SAIZ_SEL))
@@ -1484,7 +1493,8 @@ func ada_perabot_di_sel(g: Vector2i) -> bool:
 		if not is_instance_valid(nod):
 			continue
 		var tapak: Rect2 = RANCANGAN_PERABOT.tapak_dunia(nod)
-		if tapak.size.x > 0.0 and tapak.size.y > 0.0 and tapak.intersects(sel):
+		if tapak.size.x > 0.0 and tapak.size.y > 0.0 \
+				and JADUAL_PERABOT.tapak_bertindih_sel(sel, tapak):
 			return true
 
 	# 2. Perabot siap: imbas badan fizik pada layer perabot di kawasan sel ini.
@@ -1499,12 +1509,17 @@ func ada_perabot_di_sel(g: Vector2i) -> bool:
 	params.collision_mask = MASK_BADAN_PERABOT
 	params.collide_with_bodies = true
 	params.collide_with_areas = false
-	for hasil in ruang.intersect_shape(params, 8):
+	for hasil in ruang.intersect_shape(params, 16):
 		var badan := hasil.get("collider") as Node
 		# Pemain juga berada pada layer 1: dia tidak sepatutnya menghalang
 		# pembinaan di bawah kakinya sendiri.
-		if badan != null and is_instance_valid(badan) and not badan.is_in_group("Player"):
-			return true
+		if badan == null or not is_instance_valid(badan):
+			continue
+		if badan.is_in_group("Player") or (badan.get_parent() != null and badan.get_parent().is_in_group("Player")):
+			continue
+		for t in JADUAL_PERABOT.tapak_kolider_body(badan):
+			if JADUAL_PERABOT.tapak_bertindih_sel(sel, t):
+				return true
 	return false
 
 func _asteroid_bina_untuk(pos: Vector2) -> Array:

@@ -367,7 +367,7 @@ static func bertindih_rancangan_lain(nod: Node) -> bool:
 		var tapak_lain := tapak_dunia(lain)
 		if tapak_lain.size.x <= 0.0 or tapak_lain.size.y <= 0.0:
 			continue
-		if tapak.intersects(tapak_lain):
+		if JADUAL.tapak_bertindih_sel(tapak, tapak_lain):
 			return true
 	return false
 

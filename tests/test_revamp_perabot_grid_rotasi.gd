@@ -18,6 +18,7 @@ const BuildSystemRef := preload("res://scene/level_3/build_system/BuildSystem.gd
 const BuildButtonRef := preload("res://scene/level_3/build_system/BuildButton.gd")
 const MultiplayerWorldRef := preload("res://scene/level_3/MultiplayerWorld.gd")
 const ServerSnapshotRef := preload("res://server/server_snapshot.gd")
+const BuildGridRef := preload("res://scene/level_3/build_system/BuildGrid.gd")
 
 const JARAK := 0.6
 
@@ -599,6 +600,186 @@ func _uji_letak_rapat() -> void:
 	await _tunggu_frame(2)
 
 # ----------------------------------------------------------
+# 4b3) Placement guna occupancy sel grid 16px
+# ----------------------------------------------------------
+func _buat_badan_lama(pos: Vector2, saiz: Vector2, layer: int = 3) -> StaticBody2D:
+	var b := StaticBody2D.new()
+	b.collision_layer = layer
+	b.collision_mask = 0
+	var cs := CollisionShape2D.new()
+	var rs := RectangleShape2D.new()
+	rs.size = saiz
+	cs.shape = rs
+	b.add_child(cs)
+	_ysort.add_child(b)
+	b.global_position = pos
+	return b
+
+func _semak_solar_ok(solar_p: Node2D, pos: Vector2, jangka: bool, label: String) -> void:
+	_pemain.global_position = pos + Vector2(32.0, 40.0)
+	solar_p.global_position = pos
+	solar_p.imbas_menggunakan_skala_inspector()
+	var tapak := JADUAL.tapak_preview(solar_p)
+	var snapped_ok: bool = tapak.size == Vector2(16.0, 32.0) \
+		and absf(fposmod(tapak.position.x, 16.0)) <= 0.01 \
+		and absf(fposmod(tapak.position.y, 16.0)) <= 0.01
+	_semak(bool(solar_p.boleh_pasang) == jangka and snapped_ok,
+		"%s: body 1x2 di (%.0f,%.0f) -> %s" % [label, pos.x, pos.y, "boleh" if jangka else "ditolak"])
+
+func _uji_letak_occupancy() -> void:
+	_pemain.global_position = Vector2(232.0, 544.0)
+	var grid: Node2D = BuildGridRef.new()
+	grid.name = "BuildGrid"
+	add_child(grid)
+	await _tunggu_frame(3)
+	grid.set_process(false)
+	grid.set_physics_process(false)
+	# Dinding atas (baris 30), dinding bawah (baris 38) dan dinding tegak
+	# (lajur 19 baris 36-37), dengan lantai di ruang antara.
+	var tiles: Array = []
+	for x in range(10, 19):
+		tiles.append({"x": x, "y": 30, "jenis": 1, "hp": 3})
+		tiles.append({"x": x, "y": 38, "jenis": 1, "hp": 3})
+		for y in range(31, 38):
+			tiles.append({"x": x, "y": y, "jenis": 0, "hp": 1})
+	tiles.append({"x": 19, "y": 36, "jenis": 1, "hp": 3})
+	tiles.append({"x": 19, "y": 37, "jenis": 1, "hp": 3})
+	grid.call("muat_data_save", {"tiles": tiles, "rancang": [],
+		"padam_tanda": [], "baiki_tanda": []})
+	await _tunggu_fizik(4)
+
+	var solar_p := (load(JADUAL.data("solar")["preview"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(solar_p)
+	await _tunggu_frame(3)
+	await _tunggu_fizik(2)
+	solar_p.set_physics_process(false)
+
+	# Setiap sel kosong sepanjang wall atas dan bawah: atas wall, bawah wall,
+	# dan kedua-dua sisi dinding (termasuk sel berlantai).
+	var bil_bawah = 0
+	for x in range(10, 19):
+		for baris_atas in [28, 31, 36, 39]:
+			var pos := Vector2(float(x) * 16.0 + 8.0, float(baris_atas) * 16.0 + 16.0)
+			_semak_solar_ok(solar_p, pos, true,
+				"O1 lajur %d baris %d-%d" % [x, baris_atas, baris_atas + 1])
+			bil_bawah += 1
+	_semak(bil_bawah == 36, "O1: 36 kes solar 1x2 sepanjang wall atas/bawah diuji")
+
+	# Inverter dan Charging Station 1x2 rapat wall atas (sel lantai kosong).
+	for kunci in ["inverter", "charging"]:
+		var pv := (load(JADUAL.data(kunci)["preview"]) as PackedScene).instantiate() as Node2D
+		_ysort.add_child(pv)
+		await _tunggu_frame(3)
+		await _tunggu_fizik(2)
+		pv.set_physics_process(false)
+		_pemain.global_position = Vector2(200.0, 540.0)
+		pv.global_position = Vector2(10.0 * 16.0 + 8.0, 31.0 * 16.0 + 16.0)
+		pv.imbas_menggunakan_skala_inspector()
+		_semak(bool(pv.boleh_pasang)
+			and JADUAL.tapak_preview(pv) == Rect2(160.0, 496.0, 16.0, 32.0),
+			"O1%s: %s 1x2 rapat wall atas -> boleh letak" % [kunci, kunci])
+		pv.global_position = Vector2(10.0 * 16.0 + 8.0, 30.0 * 16.0 + 16.0)
+		pv.imbas_menggunakan_skala_inspector()
+		_semak(not bool(pv.boleh_pasang),
+			"O1%s2: %s 1x2 bertindih sel wall -> ditolak" % [kunci, kunci])
+		pv.queue_free()
+	await _tunggu_frame(2)
+
+	# Solar bersebelahan solar sedia ada + penuh satu baris, tersepit wall.
+	var baris: Array[Node2D] = []
+	for x in range(10, 18):
+		var ada := (load(JADUAL.data("solar")["actual"]) as PackedScene).instantiate() as Node2D
+		_ysort.add_child(ada)
+		ada.global_position = Vector2(float(x) * 16.0 + 8.0, 36.0 * 16.0 + 16.0)
+		baris.append(ada)
+	await _tunggu_frame(3)
+	await _tunggu_fizik(4)
+	_semak(baris.size() == 8, "O2: 8 solar siap disusun penuh satu baris")
+	# Sel lajur 18 bersebelahan solar lajur 17, wall tegak lajur 19, dan wall bawah.
+	_semak_solar_ok(solar_p, Vector2(18.0 * 16.0 + 8.0, 36.0 * 16.0 + 16.0), true,
+		"O3 solar tersepit antara solar sedia ada dan wall")
+	_semak(JADUAL.tapak_preview(solar_p) == Rect2(288.0, 576.0, 16.0, 32.0),
+		"O3b: solar tersepit di-snap tepat ke sel grid (288,576) 16x32")
+	# Sel yang betul-betul diduduki solar sedia ada mesti ditolak.
+	_semak_solar_ok(solar_p, Vector2(17.0 * 16.0 + 8.0, 36.0 * 16.0 + 16.0), false,
+		"O4 solar bertindih sel solar sedia ada")
+
+	# Snapping: preview separuh sel mesti jatuh tepat ke tengah footprint grid.
+	solar_p.global_position = Vector2(28.0 * 16.0 + 8.0 + 5.0, 20.0 * 16.0 + 16.0 + 3.0)
+	_pemain.global_position = solar_p.global_position + Vector2(0.0, 40.0)
+	solar_p.imbas_menggunakan_skala_inspector()
+	_semak(solar_p.global_position.distance_to(Vector2(28.0 * 16.0 + 8.0, 20.0 * 16.0 + 16.0)) <= 0.01
+		and JADUAL.tapak_preview(solar_p) == Rect2(448.0, 320.0, 16.0, 32.0)
+		and bool(solar_p.boleh_pasang),
+		"O5: preview separuh sel di-snap ke tengah sel sebelum semakan")
+
+	# Perabot lama collider lebih tebal/overflow 1-2px: sel jiran tetap kosong.
+	var lama1 := _buat_badan_lama(Vector2(40.0 * 16.0 + 8.0, 40.0 * 16.0 + 16.0),
+		Vector2(18.0, 33.625))
+	await _tunggu_fizik(3)
+	_semak_solar_ok(solar_p, Vector2(41.0 * 16.0 + 8.0, 40.0 * 16.0 + 16.0), true,
+		"O6 sebelah perabot lama 18x33.625 (overflow 1px)")
+	_semak_solar_ok(solar_p, Vector2(40.0 * 16.0 + 8.0, 40.0 * 16.0 + 16.0), false,
+		"O7 body betul-betul bertindih perabot lama")
+	# Collider 20x34 (2px lebih tebal setiap sisi) juga tidak menyekat sel jiran.
+	var lama2 := _buat_badan_lama(Vector2(44.0 * 16.0 + 8.0, 40.0 * 16.0 + 16.0),
+		Vector2(20.0, 34.0))
+	await _tunggu_fizik(3)
+	_semak_solar_ok(solar_p, Vector2(45.0 * 16.0 + 8.0, 40.0 * 16.0 + 16.0), true,
+		"O8 sebelah perabot lama 20x34 (overflow 2px)")
+	# Perabot lama tak selari grid: overflow 2px diabaikan, tapi body yang
+	# benar-benar meliputi dua lajur tetap menyekat lajur itu.
+	var lama3 := _buat_badan_lama(Vector2(50.0 * 16.0 + 8.0 + 2.0, 44.0 * 16.0 + 16.0),
+		Vector2(16.0, 32.0))
+	await _tunggu_fizik(3)
+	_semak_solar_ok(solar_p, Vector2(51.0 * 16.0 + 8.0, 44.0 * 16.0 + 16.0), true,
+		"O9 perabot lama tak selari grid, lebihan 2px diabaikan")
+	var lama4 := _buat_badan_lama(Vector2(52.0 * 16.0 + 16.0, 44.0 * 16.0 + 16.0),
+		Vector2(16.0, 32.0))
+	await _tunggu_fizik(3)
+	_semak_solar_ok(solar_p, Vector2(53.0 * 16.0 + 8.0, 44.0 * 16.0 + 16.0), false,
+		"O10 perabot lama tak selari grid yang meliputi sel jiran menolak")
+
+	# BuildGrid Home build: perabot lama overflow tidak menyekat sel jiran.
+	_semak(bool(grid.call("ada_perabot_di_sel", Vector2i(40, 40)))
+		and not bool(grid.call("ada_perabot_di_sel", Vector2i(41, 40))),
+		"O11: occupancy Home build abaikan overflow kecil perabot lama")
+
+	# 2x2 bersebelahan perabot lama 34x34 (overflow 1px setiap sisi).
+	var lama_2x2 := _buat_badan_lama(Vector2(21.0 * 16.0, 21.0 * 16.0), Vector2(34.0, 34.0))
+	await _tunggu_fizik(3)
+	var smelter_p := (load(JADUAL.data("smelter")["preview"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(smelter_p)
+	await _tunggu_frame(3)
+	await _tunggu_fizik(2)
+	smelter_p.set_physics_process(false)
+	_pemain.global_position = Vector2(400.0, 400.0)
+	smelter_p.global_position = Vector2(368.0, 336.0)
+	smelter_p.imbas_menggunakan_skala_inspector()
+	var spr_s := _cari_sprite(smelter_p)
+	_semak(bool(smelter_p.boleh_pasang) and spr_s != null and spr_s.modulate.g > spr_s.modulate.r
+		and JADUAL.tapak_preview(smelter_p) == Rect2(352.0, 320.0, 32.0, 32.0),
+		"O12: 2x2 bersebelahan perabot lama 34x34 -> boleh letak")
+	smelter_p.global_position = Vector2(336.0, 336.0)
+	smelter_p.imbas_menggunakan_skala_inspector()
+	_semak(not bool(smelter_p.boleh_pasang),
+		"O13: 2x2 bertindih body perabot lama -> ditolak")
+
+	smelter_p.queue_free()
+	solar_p.queue_free()
+	lama1.queue_free()
+	lama2.queue_free()
+	lama3.queue_free()
+	lama4.queue_free()
+	lama_2x2.queue_free()
+	for n in baris:
+		if is_instance_valid(n):
+			n.queue_free()
+	grid.queue_free()
+	_pemain.global_position = Vector2(-540.0, -540.0)
+	await _tunggu_frame(4)
+
+# ----------------------------------------------------------
 # 4c) Neutral: tiada grid/trigger/rotate, bentuk asal dikekalkan
 # ----------------------------------------------------------
 func _semak_neutral(nod: Node, body_saiz: Vector2, body_pos: Vector2,
@@ -973,6 +1154,7 @@ func _jalan() -> void:
 	await _uji_preview_merah()
 	await _uji_trigger_besar()
 	await _uji_letak_rapat()
+	await _uji_letak_occupancy()
 	await _uji_neutral()
 	await _uji_panel()
 	await _uji_putar_siap()
