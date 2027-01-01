@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/test_karakter_backup.gd" id="1_kb"]
+
+[node name="UjiKarakterBackup" type="Node"]
+script = ExtResource("1_kb")

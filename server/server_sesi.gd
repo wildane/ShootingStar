@@ -113,6 +113,7 @@ func _ready() -> void:
 	_muat_identiti_server()
 	_muat_biome()
 	_muat_habitat()
+	_data_server_dimuat = true
 	# NPC PesaTheBot dimatikan lalai dalam MP supaya tiada bunyi/kesan lombong
 	# hantu tanpa pemain. Hidupkan hanya secara eksplisit dengan --npc=1.
 	if npc_enabled:
@@ -1528,6 +1529,8 @@ func _inventori_drop(id: int, data: Dictionary) -> void:
 			int(_klien[id].get("id_lapisan_kawasan", 0)) if _klien.has(id) else 0)
 
 func _exit_tree() -> void:
+	if not _data_server_dimuat:
+		return
 	for id in _klien.keys():
 		_simpan_lokasi_klien(id)
 		_simpan_vital_klien(id)

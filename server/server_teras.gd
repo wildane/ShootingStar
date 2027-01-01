@@ -44,6 +44,7 @@ const FAIL_LOKASI := "user://pemain_lokasi.json"
 ## Karakter MP ikut akaun (email): {email: profil}. Satu email satu karakter.
 ## Disemak dan disimpan oleh server sahaja.
 const FAIL_KARAKTER := "user://pemain_karakter.json"
+const FAIL_KARAKTER_BAK := "user://pemain_karakter.json.bak"
 ## Inventori pemain (ikut email) yang dimiliki server. Klien tidak boleh
 ## menghantar inventori penuh; server tambah item bila lulus drop, dan klien
 ## hanya hantar tindakan buang/pindah item.
@@ -132,6 +133,9 @@ var _lokasi_klien: Dictionary = {} # email -> {x, y, state} (lokasi tersimpan)
 var _karakter_klien: Dictionary = {} # email -> Dictionary profil (tiada kunci = belum ada karakter)
 var _karakter_kotor: bool = false
 var _masa_simpan_karakter: float = 0.0
+## Hanya true selepas semua data server selesai dimuatkan. Jika server gagal
+## mengikat port atau keluar awal, _exit_tree tidak boleh menulis data kosong.
+var _data_server_dimuat: bool = false
 var _radar_klien: Dictionary = {} # email -> Array[int] flat [x,y,...] (nama server semasa)
 var _radar_kotor := false
 ## Kepingan radar yang menunggu dihantar: id -> {seq, bahagian, indeks, jumlah}.
@@ -739,25 +743,10 @@ func _nama_karakter_wujud(nama_kunci: String) -> bool:
 			return true
 	return false
 
-## Muat karakter semua akaun daripada fail server. Format lama 3 slot per akaun
-## diambil slot pertama yang berisi (atau kosong jika tiada).
-func _muat_karakter() -> void:
-	_karakter_klien.clear()
-	if not FileAccess.file_exists(FAIL_KARAKTER):
-		print("[Server] Tiada fail karakter: %s" % ProjectSettings.globalize_path(FAIL_KARAKTER))
-		return
-	var f := FileAccess.open(FAIL_KARAKTER, FileAccess.READ)
-	if f == null:
-		push_error("[Server] Gagal buka fail karakter %s (kod %d)" % [FAIL_KARAKTER, FileAccess.get_open_error()])
-		return
-	var teks := f.get_as_text()
-	f.close()
-	var j := JSON.new()
-	if j.parse(teks) != OK or typeof(j.data) != TYPE_DICTIONARY:
-		push_error("[Server] Fail karakter rosak atau bukan JSON objek: %s" % FAIL_KARAKTER)
-		return
-	var data: Dictionary = j.data
-	var format_lama := false
+## Huraikan data karakter (format {email: profil} atau format lama).
+## Pulangkan profil yang sah dan sama ada fail perlu ditulis semula.
+func _huraikan_karakter(data: Dictionary) -> Dictionary:
+	var profil_klien: Dictionary = {}
 	var perlu_tulis := false
 	for kunci in data.keys():
 		var email := str(kunci).strip_edges()
@@ -766,7 +755,6 @@ func _muat_karakter() -> void:
 		var mentah = data[kunci]
 		var mentah_profil = null
 		if typeof(mentah) == TYPE_ARRAY:
-			format_lama = true
 			perlu_tulis = true
 			for v in mentah:
 				if _normalis_karakter(v) != null:
@@ -781,17 +769,94 @@ func _muat_karakter() -> void:
 		var profil = _normalis_karakter(mentah_profil)
 		if typeof(profil) != TYPE_DICTIONARY:
 			continue
-		_karakter_klien[_kunci_email_karakter(email)] = profil
-	print("[Server] %d akaun karakter dimuatkan dari %s" % [_karakter_klien.size(), ProjectSettings.globalize_path(FAIL_KARAKTER)])
-	if format_lama:
-		# Tulis semula format baharu satu profil per email.
+		profil_klien[_kunci_email_karakter(email)] = profil
+	return {"profil": profil_klien, "perlu_tulis": perlu_tulis}
+
+## Baca dan sahkan satu fail karakter. Pulangkan sah=false jika tiada fail,
+## JSON rosak, bukan objek, atau tiada satu pun profil sah (termasuk {}).
+func _cuba_muat_fail_karakter(laluan: String) -> Dictionary:
+	var gagal := {"sah": false, "profil": {}, "perlu_tulis": false}
+	if not FileAccess.file_exists(laluan):
+		return gagal
+	var f := FileAccess.open(laluan, FileAccess.READ)
+	if f == null:
+		push_error("[Server] Gagal buka fail karakter %s (kod %d)" % [laluan, FileAccess.get_open_error()])
+		return gagal
+	var teks := f.get_as_text()
+	f.close()
+	var j := JSON.new()
+	if j.parse(teks) != OK or typeof(j.data) != TYPE_DICTIONARY:
+		push_error("[Server] Fail karakter rosak atau bukan JSON objek: %s" % laluan)
+		return gagal
+	var h := _huraikan_karakter(j.data)
+	var profil: Dictionary = h["profil"]
+	if profil.is_empty():
+		return gagal
+	return {"sah": true, "profil": profil, "perlu_tulis": bool(h["perlu_tulis"])}
+
+## Semak sama ada fail backup mempunyai sekurang-kurangnya satu profil sah.
+func _fail_karakter_backup_sah() -> bool:
+	if not FileAccess.file_exists(FAIL_KARAKTER_BAK):
+		return false
+	var f := FileAccess.open(FAIL_KARAKTER_BAK, FileAccess.READ)
+	if f == null:
+		return false
+	var teks := f.get_as_text()
+	f.close()
+	var j := JSON.new()
+	if j.parse(teks) != OK or typeof(j.data) != TYPE_DICTIONARY:
+		return false
+	var h := _huraikan_karakter(j.data)
+	return not (h["profil"] as Dictionary).is_empty()
+
+## Muat karakter semua akaun daripada fail server. Jika fail utama kosong
+## atau rosak, cuba pulih daripada fail backup .bak. Format lama 3 slot per
+## akaun diambil slot pertama yang berisi (atau kosong jika tiada).
+func _muat_karakter() -> void:
+	_karakter_klien.clear()
+	var laluan := ProjectSettings.globalize_path(FAIL_KARAKTER)
+	var laluan_bak := ProjectSettings.globalize_path(FAIL_KARAKTER_BAK)
+	var hasil := _cuba_muat_fail_karakter(FAIL_KARAKTER)
+	var perlu_pulih := false
+	if not bool(hasil["sah"]):
+		var ada_utama := FileAccess.file_exists(FAIL_KARAKTER)
+		var hasil_bak := _cuba_muat_fail_karakter(FAIL_KARAKTER_BAK)
+		if bool(hasil_bak["sah"]):
+			hasil = hasil_bak
+			perlu_pulih = true
+			if ada_utama:
+				push_warning("[Server] Fail karakter utama kosong/rosak; pulih daripada backup %s" % laluan_bak)
+			else:
+				print("[Server] Fail karakter utama tiada; pulih daripada backup %s" % laluan_bak)
+		else:
+			if not ada_utama:
+				print("[Server] Tiada fail karakter: %s" % laluan)
+			else:
+				push_error("[Server] Fail karakter utama kosong/rosak dan backup tidak sah: %s" % laluan)
+			return
+	_karakter_klien = (hasil["profil"] as Dictionary).duplicate(true)
+	print("[Server] %d akaun karakter dimuatkan dari %s" % [_karakter_klien.size(), laluan])
+	if perlu_pulih:
+		print("[Server] %d akaun karakter dipulihkan daripada backup %s" % [_karakter_klien.size(), laluan_bak])
+	var perlu_tulis := perlu_pulih or bool(hasil["perlu_tulis"])
+	if not perlu_tulis and not _fail_karakter_backup_sah():
 		perlu_tulis = true
 	if perlu_tulis:
-		# Migrasi selamat: karakter lama tanpa skill disimpan dengan default.
+		# Migrasi/pulih selamat: tulis main dan backup dengan data sah.
 		_simpan_karakter()
 
-## Simpan karakter semua akaun ke fail server (atomik melalui .tmp).
-## Pulangkan true hanya bila fail berjaya ditulis dan ditukar ganti.
+func _tulis_fail_karakter_tmp(laluan_tmp: String, teks: String) -> int:
+	var f := FileAccess.open(laluan_tmp, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string(teks)
+	var ralat := f.get_error()
+	f.close()
+	return ralat
+
+## Simpan karakter semua akaun ke fail server (atomik melalui .tmp) dan
+## salinan backup .bak. Pulangkan true hanya bila kedua-duanya berjaya.
+## Senarai kosong ditolak supaya fail sedia ada tidak dipadam secara tidak sengaja.
 func _simpan_karakter() -> bool:
 	var data := {}
 	for kunci in _karakter_klien.keys():
@@ -799,22 +864,45 @@ func _simpan_karakter() -> bool:
 		if typeof(profil) == TYPE_DICTIONARY:
 			data[_kunci_email_karakter(str(kunci))] = (profil as Dictionary).duplicate(true)
 	var laluan := ProjectSettings.globalize_path(FAIL_KARAKTER)
+	if data.is_empty():
+		push_warning("[Server] Simpan karakter dibatalkan: senarai akaun kosong, fail sedia ada dikekalkan: %s" % laluan)
+		return false
+	var teks := JSON.stringify(data)
+	var semak = JSON.parse_string(teks)
+	if typeof(semak) != TYPE_DICTIONARY or (semak as Dictionary).is_empty():
+		push_error("[Server] Gagal simpan karakter: data siri tidak sah")
+		return false
 	var tmp := FAIL_KARAKTER + ".tmp"
 	var laluan_tmp := ProjectSettings.globalize_path(tmp)
-	var f := FileAccess.open(tmp, FileAccess.WRITE)
-	if f == null:
-		push_error("[Server] Gagal simpan karakter: tidak dapat buka %s (kod %d)" % [laluan_tmp, FileAccess.get_open_error()])
-		return false
-	f.store_string(JSON.stringify(data))
-	var ralat_tulis := f.get_error()
-	f.close()
+	var ralat_tulis := _tulis_fail_karakter_tmp(laluan_tmp, teks)
 	if ralat_tulis != OK:
-		DirAccess.remove_absolute(laluan_tmp)
+		if FileAccess.file_exists(tmp):
+			DirAccess.remove_absolute(laluan_tmp)
 		push_error("[Server] Gagal simpan karakter: tulis %s gagal (kod %d)" % [laluan_tmp, ralat_tulis])
+		return false
+	var tmp_bak := FAIL_KARAKTER_BAK + ".tmp"
+	var laluan_tmp_bak := ProjectSettings.globalize_path(tmp_bak)
+	var ralat_bak := _tulis_fail_karakter_tmp(laluan_tmp_bak, teks)
+	if ralat_bak != OK:
+		if FileAccess.file_exists(tmp):
+			DirAccess.remove_absolute(laluan_tmp)
+		if FileAccess.file_exists(tmp_bak):
+			DirAccess.remove_absolute(laluan_tmp_bak)
+		push_error("[Server] Gagal simpan karakter: tulis backup %s gagal (kod %d)" % [laluan_tmp_bak, ralat_bak])
+		return false
+	var laluan_bak := ProjectSettings.globalize_path(FAIL_KARAKTER_BAK)
+	var ralat_rename_bak := DirAccess.rename_absolute(laluan_tmp_bak, laluan_bak)
+	if ralat_rename_bak != OK:
+		if FileAccess.file_exists(tmp):
+			DirAccess.remove_absolute(laluan_tmp)
+		if FileAccess.file_exists(tmp_bak):
+			DirAccess.remove_absolute(laluan_tmp_bak)
+		push_error("[Server] Gagal simpan karakter: rename backup %s -> %s gagal (kod %d)" % [laluan_tmp_bak, laluan_bak, ralat_rename_bak])
 		return false
 	var ralat_rename := DirAccess.rename_absolute(laluan_tmp, laluan)
 	if ralat_rename != OK:
-		DirAccess.remove_absolute(laluan_tmp)
+		if FileAccess.file_exists(tmp):
+			DirAccess.remove_absolute(laluan_tmp)
 		push_error("[Server] Gagal simpan karakter: rename %s -> %s gagal (kod %d)" % [laluan_tmp, laluan, ralat_rename])
 		return false
 	_karakter_kotor = false
