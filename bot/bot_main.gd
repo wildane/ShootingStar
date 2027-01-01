@@ -137,6 +137,7 @@ var _debug_state_berlalu := ""
 ## Generasi navigasi: dinaikkan bila teleport supaya loop lama berhenti serta-merta.
 var _generasi_teleport := 0
 var _modul_paksa := "auto"
+var _auto_mode := true
 var _log_modul_akhir := ""
 var _log_modul_masa := 0
 var _oksigen_gagal_hingga := 0
@@ -154,43 +155,93 @@ func set_debug_bot(aktif: bool) -> void:
 		_guard_sekat.clear()
 	else:
 		_modul_paksa = "auto"
+		_auto_mode = true
 	_log("Debug bot: %s" % ("ON" if aktif else "OFF"))
 
 func _modul_sah(s: String) -> bool:
 	return s == "mine" or s == "energi" or s == "craft" or s == "storage" or s == "pulih" or s == "hunger" or s == "thirsty" or s == "overweight"
 
+func _auto_mode_aktif() -> bool:
+	return _auto_mode and _modul_paksa == "auto"
+
+func _berat_bot_semasa() -> float:
+	if bot_modul_overweight != null and is_instance_valid(bot_modul_overweight) and bot_modul_overweight.has_method("_berat_bot"):
+		return float(bot_modul_overweight._berat_bot())
+	return StatusPemainRef.berat_senarai(NetworkManager.inventori_tersimpan)
+
+func _perlu_overweight_auto() -> bool:
+	if bot_modul_overweight != null and is_instance_valid(bot_modul_overweight) and bot_modul_overweight.has_method("perlu_overweight"):
+		return bool(bot_modul_overweight.perlu_overweight())
+	return _berat_bot_semasa() > StatusPemainRef.HAD_BERAT_PEMAIN
+
+func _auto_modul_mula() -> String:
+	return "overweight" if _perlu_overweight_auto() else "mine"
+
+func _auto_log_peralihan(dari: String, ke: String, sebab: String) -> void:
+	_log("AUTO: %s -> %s (%s) berat=%.1f/%.1f" % [dari, ke, sebab, _berat_bot_semasa(), StatusPemainRef.HAD_BERAT_PEMAIN])
+
 func _modul_paksa_aktif() -> String:
 	if not debug_bot:
 		return ""
-	var m := str(_modul_paksa).to_lower()
-	if m == "" or m == "auto" or not MODUL_PAKSA_SAH.has(m):
+	if _modul_paksa == "" or _modul_paksa == "auto":
 		return ""
-	return m
+	return _modul_paksa if _modul_sah(_modul_paksa) else ""
+
+func _auto_batal_dan_tukar(ke: String, sebab: String) -> void:
+	var dari := _state_bot
+	if dari == ke:
+		return
+	_batal_state = true
+	_generasi_teleport += 1
+	_hentikan_semua_wasd()
+	if _pemain != null and is_instance_valid(_pemain) and _pemain is CharacterBody2D:
+		(_pemain as CharacterBody2D).velocity = Vector2.ZERO
+	_state_bot = ke
+	_reset_fasa_state(ke)
+	_batal_state = false
+	_debug_path_kotor = true
+	_auto_log_peralihan(dari, ke, sebab)
 
 func set_modul_paksa(modul: String) -> void:
-	var m := str(modul).strip_edges().to_lower()
-	if not MODUL_PAKSA_SAH.has(m):
-		m = "auto"
-	if not debug_bot:
+	var asal := _modul_paksa
+	var m := modul.strip_edges().to_lower()
+	_modul_paksa = m if (m == "auto" or _modul_sah(m)) else "auto"
+	# Hanya paksa modul apabila Debug Bot ON. Semasa OFF kekal auto.
+	if not debug_bot and _modul_paksa != "auto":
 		_modul_paksa = "auto"
-		_log("Modul %s ditolak: Debug bot OFF; hidupkan Debug Bot dahulu" % (m if m != "auto" else str(modul)))
+		_auto_mode = true
+		_log("Modul %s ditolak: Debug bot OFF (kekal auto)." % m)
 		return
-	var modul_berubah := m != "auto" and (_modul_paksa != m or _state_bot != m)
-	_modul_paksa = m
-	if m != "auto":
-		_state_bot = m
-		_reset_fasa_state(m)
-	elif not _modul_sah(_state_bot):
-		_state_bot = "mine"
-		_reset_fasa_state("mine")
-	if modul_berubah:
-		_generasi_teleport += 1
+	if _modul_paksa == asal:
+		return
+	# Batalkan modul lama serta-merta.
+	_batal_state = true
+	_generasi_teleport += 1
+	if _modul_paksa == "auto":
+		_auto_mode = true
+		var mula := _auto_modul_mula()
+		_state_bot = mula
+		_reset_fasa_state(mula)
 		_hentikan_semua_wasd()
 		if _pemain != null and is_instance_valid(_pemain) and _pemain is CharacterBody2D:
 			(_pemain as CharacterBody2D).velocity = Vector2.ZERO
 		_batal_state = false
+		_debug_path_kotor = true
+		_log("AUTO: ON (modul mula=%s, berat=%.1f/%.1f)" % [mula, _berat_bot_semasa(), StatusPemainRef.HAD_BERAT_PEMAIN])
+		return
+	# Modul manual: Auto Mode tutup.
+	_auto_mode = false
+	var paksa := _modul_paksa_aktif()
+	if paksa != "":
+		_state_bot = paksa
+		_reset_fasa_state(paksa)
+		# Hentikan sisa gerak WASD dari modul lama.
+		_hentikan_semua_wasd()
+		if _pemain != null and is_instance_valid(_pemain) and _pemain is CharacterBody2D:
+			(_pemain as CharacterBody2D).velocity = Vector2.ZERO
+	_batal_state = false
 	_debug_path_kotor = true
-	_log("Modul dipilih: %s (kekal sampai ditukar)" % (_modul_paksa if _modul_paksa != "auto" else _state_bot))
+	_log("Modul dipilih: %s (manual, kekal sampai ditukar)" % _modul_paksa)
 
 func _debug_nama_bot() -> String:
 	if npc_host != null and is_instance_valid(npc_host):
@@ -364,6 +415,7 @@ func _debug_bina_data(snap: Dictionary, kosong: bool) -> Dictionary:
 	data["fasa_bot"] = _state_bot
 	data["modul"] = _state_bot
 	data["modul_paksa"] = _modul_paksa if _modul_paksa != "" else "auto"
+	data["auto_mode"] = _auto_mode_aktif()
 	data["target"] = _debug_target_teks()
 	var pos := Vector2.ZERO
 	if _pemain != null and is_instance_valid(_pemain):
@@ -992,16 +1044,30 @@ func _tick_bot() -> void:
 			_batal_state = false
 		return
 	_batal_state = false
-	# 2. Modul manual: kekal dengan modul dipilih/default mine sampai ditukar Wildan.
+	# 2. Tentukan modul aktif.
 	if not _modul_sah(_state_bot):
-		var paksa_awal: String = _modul_paksa_aktif()
-		_state_bot = paksa_awal if paksa_awal != "" else "mine"
+		if _auto_mode_aktif():
+			_state_bot = _auto_modul_mula()
+		else:
+			var paksa_awal: String = _modul_paksa_aktif()
+			_state_bot = paksa_awal if paksa_awal != "" else "mine"
 		_reset_fasa_state(_state_bot)
 	if debug_bot:
 		var paksa: String = _modul_paksa_aktif()
 		if paksa != "" and _state_bot != paksa:
 			_state_bot = paksa
 			_reset_fasa_state(paksa)
+	# 2a. Auto Mode: kitaran Mine -> Overweight -> Storage -> Mine.
+	if _auto_mode_aktif():
+		if _state_bot != "mine" and _state_bot != "overweight" and _state_bot != "storage":
+			_state_bot = _auto_modul_mula()
+			_reset_fasa_state(_state_bot)
+		if _state_bot == "mine" and _perlu_overweight_auto():
+			_auto_batal_dan_tukar("overweight", "berat melebihi had semasa mine")
+			gen_tick = _generasi_teleport
+		elif _state_bot == "storage" and _perlu_overweight_auto():
+			_auto_batal_dan_tukar("overweight", "berat melebihi had semasa storage")
+			gen_tick = _generasi_teleport
 	# 2b. Pemulihan keselamatan: bot dalam kapal -> keluar kapal, modul pilihan kekal.
 	if not mod_npc and bot_pulih != null and bot_pulih.bot_dalam_kapal():
 		var modul_kapal: String = _state_bot
@@ -1052,6 +1118,9 @@ func _tick_bot() -> void:
 				_hentikan_semua_wasd()
 				return
 			_guard_lapor("storage", r4)
+			if _auto_mode_aktif() and (r4 == "siap" or r4 == "diam"):
+				_auto_batal_dan_tukar("mine", "storage selesai (%s)" % r4)
+				return
 			await _modul_lepaskan("storage", r4)
 		"overweight":
 			var ro: String = await bot_modul_overweight.tick()
@@ -1059,6 +1128,9 @@ func _tick_bot() -> void:
 				_hentikan_semua_wasd()
 				return
 			_guard_lapor("overweight", ro)
+			if _auto_mode_aktif() and ((not _perlu_overweight_auto()) or ro == "siap"):
+				_auto_batal_dan_tukar("storage", "overweight selesai (%s)" % ro)
+				return
 			await _modul_lepaskan("overweight", ro)
 		"hunger":
 			var hunger_awal := _nilai_vital_semasa("hunger")
@@ -1099,8 +1171,11 @@ func _tick_bot() -> void:
 			_guard_lapor("mine", r3)
 			await _modul_lepaskan("mine", r3)
 		_:
-			var paksa_lagi: String = _modul_paksa_aktif()
-			_state_bot = paksa_lagi if paksa_lagi != "" else "mine"
+			if _auto_mode_aktif():
+				_state_bot = _auto_modul_mula()
+			else:
+				var paksa_lagi: String = _modul_paksa_aktif()
+				_state_bot = paksa_lagi if paksa_lagi != "" else "mine"
 			_reset_fasa_state(_state_bot)
 			_guard_lapor(_state_bot, "modul_tidak_dikenali")
 			await _modul_lepaskan(_state_bot, "menunggu_modul")
