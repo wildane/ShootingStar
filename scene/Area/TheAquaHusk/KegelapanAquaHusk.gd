@@ -18,6 +18,12 @@ const ID_GUN: String = "item_0043"
 const PENUTUP_SHADER: Shader = preload("res://scene/Area/TheAquaHusk/PenutupLuar.gdshader")
 const TOPENG_PETA: Texture2D = preload("res://scene/Area/TheAquaHusk/floor_q80.webp")
 const PENUTUP_INSET_PX: float = 3.0
+## Cahaya lembut di lantai bawah sekitar mulut tangga (dari lubang tangga di
+## bumbung). Hanya spill kecil; kawasan gelap lain kekal gelap.
+const POSISI_CAHAYA_TANGGA: Vector2 = Vector2(296.0, 836.0)
+const SKALA_CAHAYA_TANGGA: float = 1.4
+const ENERGI_CAHAYA_TANGGA: float = 0.5
+const WARNA_CAHAYA_TANGGA: Color = Color(1.0, 0.85, 0.62, 1.0)
 
 const ID_FLASHLIGHT: String = "item_0047"
 var _sumber_jenis: String = ""
@@ -59,6 +65,7 @@ var kanvas_gelap: CanvasModulate = null
 var penutup_luar: ColorRect = null
 var lampu_bulat: PointLight2D = null
 var kon_cahaya: PointLight2D = null
+var lampu_tangga: PointLight2D = null
 var poly_kon: PackedVector2Array = PackedVector2Array()
 var dalam_kawasan_semasa: bool = false
 var lampu_menyala: bool = false
@@ -139,6 +146,7 @@ func _sediakan_visual() -> void:
 	if _visual_sedia and kanvas_gelap != null and is_instance_valid(kanvas_gelap) \
 			and lampu_bulat != null and is_instance_valid(lampu_bulat) \
 			and kon_cahaya != null and is_instance_valid(kon_cahaya) \
+			and lampu_tangga != null and is_instance_valid(lampu_tangga) \
 			and penutup_luar != null and is_instance_valid(penutup_luar):
 		return
 	if kanvas_gelap == null:
@@ -157,6 +165,17 @@ func _sediakan_visual() -> void:
 		lampu_bulat.z_index = 70
 		lampu_bulat.visible = false
 		add_child(lampu_bulat)
+	if lampu_tangga == null:
+		lampu_tangga = PointLight2D.new()
+		lampu_tangga.name = "CahayaTangga"
+		lampu_tangga.texture = _tekstur_bulatan()
+		lampu_tangga.color = WARNA_CAHAYA_TANGGA
+		lampu_tangga.energy = ENERGI_CAHAYA_TANGGA
+		lampu_tangga.texture_scale = SKALA_CAHAYA_TANGGA
+		lampu_tangga.position = POSISI_CAHAYA_TANGGA
+		lampu_tangga.z_index = 69
+		lampu_tangga.visible = false
+		add_child(lampu_tangga)
 	if kon_cahaya == null:
 		kon_cahaya = PointLight2D.new()
 		kon_cahaya.name = "KonFlashlight"
@@ -432,6 +451,8 @@ func _kemas_kini(delta: float = 0.0) -> void:
 		kanvas_gelap.visible = dalam
 	if penutup_luar != null and is_instance_valid(penutup_luar):
 		penutup_luar.visible = dalam
+	if lampu_tangga != null and is_instance_valid(lampu_tangga):
+		lampu_tangga.visible = dalam
 	if dalam:
 		_kemas_penutup()
 	if not dalam:
@@ -638,4 +659,6 @@ func _tidak_aktif() -> void:
 		kanvas_gelap.visible = false
 	if penutup_luar != null and is_instance_valid(penutup_luar):
 		penutup_luar.visible = false
+	if lampu_tangga != null and is_instance_valid(lampu_tangga):
+		lampu_tangga.visible = false
 	_mati_lampu()

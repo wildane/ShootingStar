@@ -332,7 +332,9 @@ func _jalan() -> void:
 			and _pemain.global_position.distance_to(titik_naik.global_position) <= 1.0 \
 			and _pemain.collision_mask == MASK_LUAR,
 		"T8: naik tangga -> ID 0, posisi TitikNaik, mask 154")
-	# Pemain kini di TitikNaik berdekatan tangga bumbung; kunci pendek halang ulang.
+	# Pemain berdiri atas trigger tangga bumbung; kunci pendek halang ulang.
+	_pemain.global_position = tangga_bumbung.global_position
+	_pemain.velocity = Vector2.ZERO
 	tangga_bumbung.call("minta_interaksi", _pemain)
 	await _tunggu(60)
 	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 \
@@ -428,6 +430,65 @@ func _jalan() -> void:
 	_pemain.set_physics_process(false)
 	_semak(tap_selesai and int(tangga_bumbung.get("_giliran")) == giliran_tap + 1,
 		"T14: tap prompt selesai -> ID 1 di TitikTurun")
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
+
+	# 6d) Tangga baharu di sebelah kanan platform pintu masuk bawah, rapat
+	# dinding kanan; visual ikut lapisan; cahaya lembut di mulut tangga bawah.
+	_semak(tangga_bumbung.global_position.distance_to(OFFSET + Vector2(303.0, 838.0)) <= 1.0 \
+			and tangga_bawah.global_position.distance_to(OFFSET + Vector2(303.0, 838.0)) <= 1.0,
+		"N1: TanggaBumbung dan TanggaBawah di kedudukan baharu (303,838)")
+	_semak(bool(_aqua.call("di_atas_bumbung", tangga_bumbung.global_position)) \
+			and not _kena_badan(badan_dinding, tangga_bawah.global_position, 32) \
+			and _kena_badan(badan_dinding, OFFSET + Vector2(322.0, 838.0), 32),
+		"N2: tangga atas lantai dan rapat dinding kanan (bukan dalam dinding)")
+	_semak(not bool(pintu.call("dalam_jidar", titik_naik.global_position)) \
+			and not bool(pintu.call("dalam_jidar", titik_turun.global_position)) \
+			and not _kena_badan(badan_dinding, titik_turun.global_position, 32) \
+			and bool(_aqua.call("di_atas_bumbung", titik_naik.global_position)),
+		"N3: TitikNaik (bumbung) dan TitikTurun (lantai bawah) bebas, bukan dalam trigger pintu")
+	var sprite_turun := tangga_bumbung.get_node("SpriteTangga") as Sprite2D
+	var sprite_naik := tangga_bawah.get_node("SpriteTangga") as Sprite2D
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = tangga_bumbung.global_position
+	tangga_bumbung.call("_process", 0.016)
+	tangga_bawah.call("_process", 0.016)
+	_semak(sprite_turun.visible and not sprite_naik.visible \
+			and sprite_turun.z_index == 50 and sprite_naik.z_index == 5,
+		"N4: ID 0 di bumbung -> hanya lubang tangga bumbung kelihatan (z 50 atas bumbung, bawah pemain)")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	tangga_bumbung.call("_process", 0.016)
+	tangga_bawah.call("_process", 0.016)
+	_semak(not sprite_turun.visible and sprite_naik.visible,
+		"N5: ID 1 di lantai bawah -> hanya tangga lantai bawah kelihatan (z 5 atas lantai, bawah pemain)")
+	_aqua.call("_kemas_kini", 0.05)
+	var cahaya = _aqua.get("lampu_tangga")
+	var cahaya_ok: bool = cahaya != null and is_instance_valid(cahaya) and cahaya is PointLight2D
+	if cahaya_ok:
+		var c := cahaya as PointLight2D
+		var jejari: float = 64.0 * c.texture_scale
+		_semak(c.visible and c.energy <= 0.6 and jejari <= 120.0 \
+				and c.global_position.distance_to(tangga_bawah.global_position) <= 24.0,
+			"N6: cahaya lembut sekitar mulut tangga bawah aktif bila ID 1 (radius kecil)")
+	else:
+		_semak(false, "N6: nod cahaya lembut sekitar mulut tangga bawah wujud")
+	_pemain.reset_lapisan_kawasan()
+	_aqua.call("_kemas_kini", 0.05)
+	_semak(cahaya_ok and not (cahaya as PointLight2D).visible,
+		"N7: cahaya tangga padam bila ID 0 di bumbung")
+	# Jalan dari luar ke bumbung di kawasan tangga/pintu kekal ID 0.
+	_pemain.reset_lapisan_kawasan()
+	var kekal_bumbung: bool = true
+	for y in [930.0, 905.0, 885.0, 860.0, 838.0, 810.0, 780.0]:
+		_pemain.global_position = OFFSET + Vector2(306.0, y)
+		_pemain.velocity = Vector2(0.0, -30.0)
+		pintu.set("_kunci", 0.0)
+		pintu.call("_process", 0.016)
+		tangga_bumbung.call("_process", 0.016)
+		if int(_pemain.get("id_lapisan_kawasan")) != 0:
+			kekal_bumbung = false
+	_semak(kekal_bumbung,
+		"N8: jalan dari luar ke bumbung di kawasan tangga kekal ID 0 (perlu F/tap untuk turun)")
 	_pemain.reset_lapisan_kawasan()
 	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
 
