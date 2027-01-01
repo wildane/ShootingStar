@@ -351,6 +351,79 @@ static func sedia_preview(p: Node2D) -> void:
 	guna_putaran(p, rotasi_preview(p))
 	snap_preview(p)
 
+## Tapak dunia body preview (4 sudut selepas rotasi). Tidak guna trigger.
+static func tapak_preview(p: Node2D) -> Rect2:
+	if p == null or not is_instance_valid(p):
+		return Rect2()
+	var kunci := kunci_daripada_nod(p)
+	if kunci.is_empty():
+		return Rect2()
+	var saiz := saiz_dunia(kunci, rotasi_preview(p))
+	if saiz.x <= 0.0 or saiz.y <= 0.0:
+		return Rect2()
+	return Rect2(p.global_position - saiz * 0.5, saiz)
+
+## Zon bina (layer lantai) untuk tapak body preview.
+static func dalam_zon_bina_preview(p: Node2D) -> bool:
+	var tapak := tapak_preview(p)
+	if not tapak.has_area():
+		return false
+	return rect_dalam_zon(p.get_world_2d(), tapak, p)
+
+## Zon larangan bina (contoh Space Factory) untuk tapak body preview.
+static func kena_zon_larang_preview(p: Node2D) -> bool:
+	var tapak := tapak_preview(p)
+	if not tapak.has_area():
+		return false
+	return ZonBinaan.rect_kena_zon(p.get_world_2d(), tapak)
+
+## Halangan placement: tepat pada footprint body sahaja.
+## Trigger (meta kawasan_trigger / layer 0) dan rancangan tidak dikira.
+## Query dikecilkan 0.25px supaya body yang rapat tepat dengan wall/perabot
+## (sentuh tepi tanpa bertindih) masih dibenarkan.
+static func ada_halangan_letak(p: Node2D, tapak: Rect2 = Rect2()) -> bool:
+	if p == null or not is_instance_valid(p) or not p.is_inside_tree():
+		return false
+	var kawasan_tapak := tapak if tapak.has_area() else tapak_preview(p)
+	if not kawasan_tapak.has_area():
+		return false
+	var dunia := p.get_world_2d()
+	if dunia == null:
+		return false
+	var ruang := dunia.direct_space_state
+	if ruang == null:
+		return false
+	var tapak_query := kawasan_tapak.grow(-0.25)
+	if tapak_query.size.x <= 0.0 or tapak_query.size.y <= 0.0:
+		return false
+	var bentuk := RectangleShape2D.new()
+	bentuk.size = tapak_query.size
+	var params := PhysicsShapeQueryParameters2D.new()
+	params.shape = bentuk
+	params.transform = Transform2D(0.0, tapak_query.get_center())
+	params.collision_mask = 1 | 2 | 8
+	params.collide_with_bodies = true
+	params.collide_with_areas = true
+	var kecuali: Array[RID] = []
+	if p is CollisionObject2D:
+		kecuali.append((p as CollisionObject2D).get_rid())
+	_kumpul_rid(p, kecuali)
+	params.exclude = kecuali
+	for hasil in ruang.intersect_shape(params, 32):
+		var kol = hasil.get("collider")
+		if kol == null or not is_instance_valid(kol):
+			continue
+		if not (kol is Node):
+			continue
+		if kol == p or p.is_ancestor_of(kol):
+			continue
+		if kol is Area2D and (kol as Area2D).has_meta("kawasan_trigger"):
+			continue
+		if (kol as Node).is_in_group(KUMPULAN_RANCANGAN):
+			continue
+		return true
+	return false
+
 static func snap_preview(p: Node2D) -> void:
 	if p == null or not is_instance_valid(p):
 		return

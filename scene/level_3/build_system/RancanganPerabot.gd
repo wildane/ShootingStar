@@ -140,7 +140,12 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 	# Zon larangan bina (contoh: dalam Space Factory). Penjaga terakhir: walaupun
 	# preview terlepas imbasan, rancangan tetap tidak boleh diletak dalam zon.
 	var area_p = p.get("area_penderia")
-	if area_p is Area2D and ZonBinaan.tapak_kena_zon(area_p):
+	var tapak_body := JADUAL.tapak_preview(p as Node2D)
+	if tapak_body.has_area():
+		if ZonBinaan.rect_kena_zon(p.get_world_2d(), tapak_body):
+			print("RancanganPerabot: tapak dalam zon larangan bina")
+			return false
+	elif area_p is Area2D and ZonBinaan.tapak_kena_zon(area_p):
 		print("RancanganPerabot: tapak dalam zon larangan bina")
 		return false
 

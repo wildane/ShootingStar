@@ -460,6 +460,145 @@ func _uji_trigger_besar() -> void:
 	await _tunggu_frame(2)
 
 # ----------------------------------------------------------
+# 4b2) Placement rapat wall / perabot lain: body sahaja, trigger diabaikan
+# ----------------------------------------------------------
+func _buat_dinding(pos: Vector2, saiz: Vector2) -> StaticBody2D:
+	var d := StaticBody2D.new()
+	d.collision_layer = 2
+	d.collision_mask = 0
+	var cs := CollisionShape2D.new()
+	var rs := RectangleShape2D.new()
+	rs.size = saiz
+	cs.shape = rs
+	d.add_child(cs)
+	_ysort.add_child(d)
+	d.global_position = pos
+	return d
+
+func _uji_letak_rapat() -> void:
+	_pemain.global_position = Vector2(-540.0, -540.0)
+	# Kes 1: Fabricator 2x2 32x32 rapat wall (sentuh tepi, tiada pertindihan).
+	var dinding := _buat_dinding(Vector2(168.0, 240.0), Vector2(16.0, 96.0))
+	var fab := (load(JADUAL.data("fabricator")["preview"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(fab)
+	await _tunggu_frame(2)
+	fab.global_position = Vector2(192.0, 240.0)
+	JADUAL.snap_preview(fab)
+	await _tunggu_fizik(4)
+	fab.global_position = Vector2(192.0, 240.0)
+	JADUAL.snap_preview(fab)
+	await _tunggu_fizik(2)
+	fab.imbas_menggunakan_skala_inspector()
+	var spr_f := _cari_sprite(fab)
+	_semak(JADUAL.tapak_preview(fab) == Rect2(176.0, 224.0, 32.0, 32.0)
+		and bool(fab.boleh_pasang) and spr_f != null and spr_f.modulate.g > spr_f.modulate.r,
+		"W1: Fabricator 2x2 rapat wall (body muat) -> hijau/boleh letak")
+	# Geser wall masuk 12px ke dalam body -> mesti merah/tak boleh letak.
+	dinding.global_position = Vector2(180.0, 240.0)
+	await _tunggu_fizik(3)
+	fab.global_position = Vector2(192.0, 240.0)
+	JADUAL.snap_preview(fab)
+	await _tunggu_fizik(2)
+	fab.imbas_menggunakan_skala_inspector()
+	_semak(not bool(fab.boleh_pasang) and spr_f != null and spr_f.modulate.r > spr_f.modulate.g,
+		"W2: body bertindih wall -> merah/tak boleh letak")
+	dinding.queue_free()
+	fab.queue_free()
+	await _tunggu_frame(2)
+
+	# Kes 2: Smelter 2x2 sebelah perabot siap; trigger 40x40 bertindih 4px.
+	_pemain.global_position = Vector2(-540.0, -540.0)
+	var smelter_ada := (load(JADUAL.data("smelter")["actual"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(smelter_ada)
+	smelter_ada.global_position = Vector2(320.0, 240.0)
+	await _tunggu_frame(3)
+	await _tunggu_fizik(3)
+	var smelter_p := (load(JADUAL.data("smelter")["preview"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(smelter_p)
+	await _tunggu_frame(2)
+	smelter_p.global_position = Vector2(352.0, 240.0)
+	JADUAL.snap_preview(smelter_p)
+	await _tunggu_fizik(4)
+	smelter_p.global_position = Vector2(352.0, 240.0)
+	JADUAL.snap_preview(smelter_p)
+	await _tunggu_fizik(2)
+	smelter_p.imbas_menggunakan_skala_inspector()
+	var spr_s := _cari_sprite(smelter_p)
+	var trigger_s := Rect2(320.0 - 20.0, 240.0 - 20.0, 40.0, 40.0)
+	_semak(trigger_s.intersects(JADUAL.tapak_preview(smelter_p))
+		and JADUAL.tapak_preview(smelter_p) == Rect2(336.0, 224.0, 32.0, 32.0)
+		and bool(smelter_p.boleh_pasang) and spr_s != null and spr_s.modulate.g > spr_s.modulate.r,
+		"W3: Smelter 2x2 sebelah perabot (body muat, trigger bertindih) -> hijau/boleh letak")
+	# Body benar-benar bertindih perabot siap -> mesti merah.
+	smelter_p.global_position = Vector2(336.0, 240.0)
+	JADUAL.snap_preview(smelter_p)
+	await _tunggu_fizik(3)
+	smelter_p.global_position = Vector2(336.0, 240.0)
+	JADUAL.snap_preview(smelter_p)
+	await _tunggu_fizik(2)
+	smelter_p.imbas_menggunakan_skala_inspector()
+	_semak(not bool(smelter_p.boleh_pasang) and spr_s != null and spr_s.modulate.r > spr_s.modulate.g,
+		"W4: body Smelter bertindih perabot siap -> merah/tak boleh letak")
+	smelter_p.queue_free()
+	smelter_ada.queue_free()
+	await _tunggu_frame(2)
+
+	# Kes 3: 1x2 16x32 dekat wall dan sebelah perabot lain (termasuk Solar).
+	_pemain.global_position = Vector2(-540.0, -540.0)
+	var dinding2 := _buat_dinding(Vector2(88.0, 400.0), Vector2(16.0, 96.0))
+	var inv_p := (load(JADUAL.data("inverter")["preview"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(inv_p)
+	await _tunggu_frame(2)
+	inv_p.global_position = Vector2(104.0, 400.0)
+	JADUAL.snap_preview(inv_p)
+	await _tunggu_fizik(4)
+	inv_p.global_position = Vector2(104.0, 400.0)
+	JADUAL.snap_preview(inv_p)
+	await _tunggu_fizik(2)
+	inv_p.imbas_menggunakan_skala_inspector()
+	var spr_i := _cari_sprite(inv_p)
+	_semak(bool(inv_p.boleh_pasang) and spr_i != null and spr_i.modulate.g > spr_i.modulate.r,
+		"W5: Power Inverter 1x2 rapat wall (body muat) -> hijau/boleh letak")
+	# Perabot siap bersebelahan: body inverter 16x32 rapat, trigger 32x48 bertindih 8px.
+	var inv_ada := (load(JADUAL.data("inverter")["actual"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(inv_ada)
+	inv_ada.global_position = Vector2(152.0, 400.0)
+	await _tunggu_frame(3)
+	await _tunggu_fizik(3)
+	inv_p.global_position = Vector2(168.0, 400.0)
+	JADUAL.snap_preview(inv_p)
+	await _tunggu_fizik(3)
+	inv_p.global_position = Vector2(168.0, 400.0)
+	JADUAL.snap_preview(inv_p)
+	await _tunggu_fizik(2)
+	inv_p.imbas_menggunakan_skala_inspector()
+	_semak(bool(inv_p.boleh_pasang) and spr_i != null and spr_i.modulate.g > spr_i.modulate.r
+		and JADUAL.tapak_preview(inv_p) == Rect2(160.0, 384.0, 16.0, 32.0),
+		"W6: Power Inverter 1x2 sebelah perabot (body muat, trigger bertindih) -> hijau/boleh letak")
+	inv_p.queue_free()
+	dinding2.queue_free()
+	await _tunggu_frame(2)
+	# Solar Panel 1x2 sebelah inverter siap (kes gambar 2).
+	var solar_p := (load(JADUAL.data("solar")["preview"]) as PackedScene).instantiate() as Node2D
+	_ysort.add_child(solar_p)
+	_pemain.global_position = Vector2(168.0, 480.0)
+	await _tunggu_frame(2)
+	solar_p.global_position = Vector2(168.0, 400.0)
+	JADUAL.snap_preview(solar_p)
+	await _tunggu_fizik(4)
+	solar_p.global_position = Vector2(168.0, 400.0)
+	JADUAL.snap_preview(solar_p)
+	await _tunggu_fizik(2)
+	solar_p.imbas_menggunakan_skala_inspector()
+	_semak(bool(solar_p.boleh_pasang)
+		and JADUAL.tapak_preview(solar_p) == Rect2(160.0, 384.0, 16.0, 32.0),
+		"W7: Solar Panel 1x2 sebelah perabot (body muat, trigger bertindih) -> boleh letak")
+	solar_p.queue_free()
+	inv_ada.queue_free()
+	_pemain.global_position = Vector2(-540.0, -540.0)
+	await _tunggu_frame(2)
+
+# ----------------------------------------------------------
 # 4c) Neutral: tiada grid/trigger/rotate, bentuk asal dikekalkan
 # ----------------------------------------------------------
 func _semak_neutral(nod: Node, body_saiz: Vector2, body_pos: Vector2,
@@ -833,6 +972,7 @@ func _jalan() -> void:
 	await _uji_aset()
 	await _uji_preview_merah()
 	await _uji_trigger_besar()
+	await _uji_letak_rapat()
 	await _uji_neutral()
 	await _uji_panel()
 	await _uji_putar_siap()

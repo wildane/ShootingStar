@@ -288,34 +288,11 @@ func snap_grid() -> void:
 	JADUAL.snap_preview(self)
 
 func imbas_menggunakan_skala_inspector() -> void:
-	var semua_badan = area_penderia.get_overlapping_bodies()
-	var semua_kawasan = area_penderia.get_overlapping_areas()
-	var atas_lantai: bool = false
-	var kena_halangan: bool = false
-
-	for body in semua_badan:
-		if not is_instance_valid(body): continue
-		# layer 4 = environment (contoh: meteorit) -> halangan, bukan lantai
-		if body.get_collision_layer_value(1) or body.get_collision_layer_value(2) or body.get_collision_layer_value(4):
-			kena_halangan = true
-			break
-
-	if not kena_halangan:
-		for area in semua_kawasan:
-			if not is_instance_valid(area): continue
-			if area.get_collision_layer_value(1) or area.get_collision_layer_value(2) or area.get_collision_layer_value(4):
-				kena_halangan = true
-				break
-
-	# SELURUH tapak perabot mesti berada di atas zon bina (layer 3), bukan
-	# sekadar bersentuhan di satu bucu.
-	if not kena_halangan:
-		atas_lantai = ZonBina.semua_dalam_zon_bina(area_penderia)
-
-	# Zon larangan bina (contoh: dalam Space Factory). Sebarang bahagian tapak
-	# yang masuk zon sudah cukup untuk menolak. Berlaku untuk SEMUA jenis
-	# binaan, bukan solar sahaja.
-	var dalam_zon: bool = ZonBinaan.tapak_kena_zon(area_penderia)
+	# Semakan placement guna footprint body sahaja; trigger tidak dikira.
+	var tapak: Rect2 = JADUAL.tapak_preview(self)
+	var kena_halangan: bool = JADUAL.ada_halangan_letak(self, tapak)
+	var atas_lantai: bool = JADUAL.dalam_zon_bina_preview(self)
+	var dalam_zon: bool = JADUAL.kena_zon_larang_preview(self)
 
 	# Rancangan lain yang sudah diletak menghalang tempat ini supaya dua
 	# perabot tidak boleh dibina bertindan. Bahan tidak disemak di sini:

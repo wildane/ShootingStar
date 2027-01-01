@@ -393,6 +393,9 @@ func _on_butang_cancel_pressed() -> void:
 # Tapak (footprint) modul dalam koordinat dunia, diambil daripada bentuk
 # kolider preview supaya semakan struktur guna saiz sebenar.
 func _rect_tapak() -> Rect2:
+	var tapak: Rect2 = JADUAL.tapak_preview(self)
+	if tapak.has_area():
+		return tapak
 	if is_instance_valid(area_penderia):
 		for anak in area_penderia.get_children():
 			if anak is CollisionShape2D and anak.shape is RectangleShape2D:
@@ -433,9 +436,8 @@ func imbas_menggunakan_skala_inspector() -> void:
 			boleh_pasang = false
 			return
 
-	# Zon larangan bina (contoh: dalam Space Factory). Sebarang bahagian tapak
-	# yang masuk zon sudah cukup untuk menolak panel solar.
-	if ZonBinaan.tapak_kena_zon(area_penderia):
+	# Zon larangan bina (contoh: dalam Space Factory) guna body footprint.
+	if JADUAL.kena_zon_larang_preview(self):
 		if sprite: sprite.modulate = Color(1.0, 0.3, 0.3, 0.5)
 		boleh_pasang = false
 		return
@@ -447,26 +449,9 @@ func imbas_menggunakan_skala_inspector() -> void:
 		return
 
 	# ==========================================
-	# SEMAKAN: BERTINDIH ATAS OBJEK LAIN
+	# SEMAKAN: BERTINDIH ATAS OBJEK LAIN (body sahaja)
 	# ==========================================
-	var semua_badan = area_penderia.get_overlapping_bodies()
-	var semua_kawasan = area_penderia.get_overlapping_areas()
-
-	var kena_zon_disekat: bool = false
-
-	for body in semua_badan:
-		if not is_instance_valid(body): continue
-		# layer 4 = environment (meteorit) juga dianggap halangan
-		if body.get_collision_layer_value(1) or body.get_collision_layer_value(2) or body.get_collision_layer_value(3) or body.get_collision_layer_value(4):
-			kena_zon_disekat = true
-			break
-
-	if not kena_zon_disekat:
-		for area in semua_kawasan:
-			if not is_instance_valid(area): continue
-			if area.get_collision_layer_value(1) or area.get_collision_layer_value(2) or area.get_collision_layer_value(3) or area.get_collision_layer_value(4):
-				kena_zon_disekat = true
-				break
+	var kena_zon_disekat: bool = JADUAL.ada_halangan_letak(self, _rect_tapak())
 
 	# ==========================================
 	# KEPUTUSAN MUTLAK WARNA HOLOGRAM
