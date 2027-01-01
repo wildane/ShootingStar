@@ -456,6 +456,19 @@ static func _rect_daripada_sel(sel_senarai: Array[Vector2i]) -> Rect2:
 	return Rect2(float(min_x) * SEL, float(min_y) * SEL,
 		float(max_x - min_x + 1) * SEL, float(max_y - min_y + 1) * SEL)
 
+## Perabot yang tidak boleh berdiri di atas cell lantai (Solar Panel).
+static func _perlu_tolak_lantai(p: Node) -> bool:
+	if p == null or not is_instance_valid(p):
+		return false
+	if kunci_daripada_nod(p) == "solar":
+		return true
+	var skrip = p.get_script()
+	if skrip is Script:
+		var laluan := str((skrip as Script).resource_path)
+		if laluan.ends_with("SolarModule.gd"):
+			return true
+	return p.has_method("_semak_sambungan_kuasa")
+
 ## Halangan placement: occupancy sel grid 16px.
 ## Hanya sel body yang diduduki dinding/pintu (siap atau rancangan) atau badan
 ## perabot lain yang menolak. Trigger, lantai, tepi collider dan overflow
@@ -475,9 +488,12 @@ static func ada_halangan_letak(p: Node2D, tapak: Rect2 = Rect2()) -> bool:
 	var set_sel: Dictionary = {}
 	for s in sel_preview:
 		set_sel[s] = true
+	# Solar Panel tidak boleh dibina di atas cell lantai; perabot lain kekal
+	# boleh guna lantai (zon bina) seperti sedia ada.
+	var tolak_lantai: bool = _perlu_tolak_lantai(p)
 
-	# 1) Dinding/pintu BuildGrid: tile siap atau rancangan (pintu dekat pemain
-	# boleh hilang collider sementara, jadi grid simpanan ini penting).
+	# 1) Dinding/pintu/lantai BuildGrid: tile siap atau rancangan (pintu dekat
+	# pemain boleh hilang collider sementara, jadi grid simpanan ini penting).
 	for grid in p.get_tree().get_nodes_in_group("BuildGrid"):
 		if grid == null or not is_instance_valid(grid):
 			continue
@@ -485,14 +501,29 @@ static func ada_halangan_letak(p: Node2D, tapak: Rect2 = Rect2()) -> bool:
 			for s in sel_preview:
 				if bool(grid.call("ada_dinding_di_sel", s)):
 					return true
-		elif "_tile" in grid:
-			var jtile = grid.get("_tile")
-			var jrancang = grid.get("_rancang")
+		else:
+			var jtile = grid.get("_tile") if "_tile" in grid else null
+			var jrancang = grid.get("_rancang") if "_rancang" in grid else null
 			for s in sel_preview:
 				var j: int = int((jtile as Dictionary).get(s, -1)) if typeof(jtile) == TYPE_DICTIONARY else -1
 				var r: int = int((jrancang as Dictionary).get(s, -1)) if typeof(jrancang) == TYPE_DICTIONARY else -1
 				if j == 1 or j == 2 or r == 1 or r == 2:
 					return true
+		if tolak_lantai:
+			if grid.has_method("ada_lantai_di_sel"):
+				for s in sel_preview:
+					if bool(grid.call("ada_lantai_di_sel", s)):
+						return true
+			elif "_tile" in grid:
+				var jtile2 = grid.get("_tile")
+				var jrancang2 = grid.get("_rancang")
+				var lantai_bawah = grid.get("_lantai_bawah") if "_lantai_bawah" in grid else null
+				for s in sel_preview:
+					var j2: int = int((jtile2 as Dictionary).get(s, -1)) if typeof(jtile2) == TYPE_DICTIONARY else -1
+					var r2: int = int((jrancang2 as Dictionary).get(s, -1)) if typeof(jrancang2) == TYPE_DICTIONARY else -1
+					var lantai: bool = typeof(lantai_bawah) == TYPE_DICTIONARY and (lantai_bawah as Dictionary).has(s)
+					if j2 == 0 or r2 == 0 or lantai:
+						return true
 
 	# 2) Badan fizik (wall/perabot lama/neutral) di sekitar sel body.
 	var dunia := p.get_world_2d()

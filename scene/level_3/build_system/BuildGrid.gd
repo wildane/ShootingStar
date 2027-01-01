@@ -1480,6 +1480,16 @@ func ada_dinding_di_sel(g: Vector2i) -> bool:
 	var r: int = int(_rancang.get(g, -1))
 	return r == JENIS_DINDING or r == JENIS_PINTU
 
+## Lantai (siap, di bawah dinding/pintu, atau masih dirancang) wujud di sel ini.
+## Dipakai placement Solar Panel: solar tidak boleh di atas lantai, tetapi
+## masih boleh diletak di sel jiran yang kosong.
+func ada_lantai_di_sel(g: Vector2i) -> bool:
+	if int(_tile.get(g, -1)) == JENIS_LANTAI:
+		return true
+	if _lantai_bawah.has(g):
+		return true
+	return int(_rancang.get(g, -1)) == JENIS_LANTAI
+
 # Adakah sel grid ini diduduki perabot - sama ada yang sudah siap didirikan
 # atau yang masih berstatus rancangan (kad hijau)? Semakan guna occupancy sel:
 # hanya sel yang benar-benar diliputi body (dengan toleransi tepi 2px), jadi

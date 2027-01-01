@@ -640,11 +640,20 @@ func _uji_letak_occupancy() -> void:
 	for x in range(10, 19):
 		tiles.append({"x": x, "y": 30, "jenis": 1, "hp": 3})
 		tiles.append({"x": x, "y": 38, "jenis": 1, "hp": 3})
-		for y in range(31, 38):
-			tiles.append({"x": x, "y": y, "jenis": 0, "hp": 1})
 	tiles.append({"x": 19, "y": 36, "jenis": 1, "hp": 3})
 	tiles.append({"x": 19, "y": 37, "jenis": 1, "hp": 3})
-	grid.call("muat_data_save", {"tiles": tiles, "rancang": [],
+	# Dinding pendek di atas blok lantai (ujian inverter/charging rapat wall).
+	tiles.append({"x": 21, "y": 30, "jenis": 1, "hp": 3})
+	# Blok lantai untuk ujian regresi solar atas/l sebelah lantai.
+	for x in range(21, 24):
+		for y in range(31, 33):
+			tiles.append({"x": x, "y": y, "jenis": 0, "hp": 1})
+	# Satu sel lantai berasingan (badan solar 1x2 cuma bertindih satu sel).
+	tiles.append({"x": 25, "y": 31, "jenis": 0, "hp": 1})
+	# Pintu untuk ujian solar bertindih pintu.
+	tiles.append({"x": 25, "y": 36, "jenis": 2, "hp": 3})
+	var rancang: Array = [{"x": 26, "y": 31, "jenis": 0}]
+	grid.call("muat_data_save", {"tiles": tiles, "rancang": rancang,
 		"padam_tanda": [], "baiki_tanda": []})
 	await _tunggu_fizik(4)
 
@@ -672,18 +681,36 @@ func _uji_letak_occupancy() -> void:
 		await _tunggu_frame(3)
 		await _tunggu_fizik(2)
 		pv.set_physics_process(false)
-		_pemain.global_position = Vector2(200.0, 540.0)
-		pv.global_position = Vector2(10.0 * 16.0 + 8.0, 31.0 * 16.0 + 16.0)
+		_pemain.global_position = Vector2(344.0, 540.0)
+		pv.global_position = Vector2(21.0 * 16.0 + 8.0, 31.0 * 16.0 + 16.0)
 		pv.imbas_menggunakan_skala_inspector()
 		_semak(bool(pv.boleh_pasang)
-			and JADUAL.tapak_preview(pv) == Rect2(160.0, 496.0, 16.0, 32.0),
+			and JADUAL.tapak_preview(pv) == Rect2(336.0, 496.0, 16.0, 32.0),
 			"O1%s: %s 1x2 rapat wall atas -> boleh letak" % [kunci, kunci])
-		pv.global_position = Vector2(10.0 * 16.0 + 8.0, 30.0 * 16.0 + 16.0)
+		pv.global_position = Vector2(21.0 * 16.0 + 8.0, 30.0 * 16.0 + 16.0)
 		pv.imbas_menggunakan_skala_inspector()
 		_semak(not bool(pv.boleh_pasang),
 			"O1%s2: %s 1x2 bertindih sel wall -> ditolak" % [kunci, kunci])
 		pv.queue_free()
 	await _tunggu_frame(2)
+
+	# Regresi: Solar Panel tidak boleh di atas lantai, tetapi boleh bersebelahan.
+	_semak_solar_ok(solar_p, Vector2(22.0 * 16.0 + 8.0, 31.0 * 16.0 + 16.0), false,
+		"O14 solar di atas floor tile (dua sel body) ditolak")
+	_semak_solar_ok(solar_p, Vector2(25.0 * 16.0 + 8.0, 31.0 * 16.0 + 16.0), false,
+		"O15 solar 1x2 bertindih satu floor tile ditolak")
+	_semak_solar_ok(solar_p, Vector2(26.0 * 16.0 + 8.0, 31.0 * 16.0 + 16.0), false,
+		"O16 solar 1x2 bertindih floor tile rancangan ditolak")
+	_semak_solar_ok(solar_p, Vector2(24.0 * 16.0 + 8.0, 31.0 * 16.0 + 16.0), true,
+		"O17 solar sebelah floor tile diterima")
+	_semak_solar_ok(solar_p, Vector2(22.0 * 16.0 + 8.0, 33.0 * 16.0 + 16.0), true,
+		"O18 solar sebelah bawah floor tile diterima")
+	_semak_solar_ok(solar_p, Vector2(10.0 * 16.0 + 8.0, 30.0 * 16.0 + 16.0), false,
+		"O19 solar 1x2 bertindih wall ditolak")
+	_semak_solar_ok(solar_p, Vector2(25.0 * 16.0 + 8.0, 36.0 * 16.0 + 16.0), false,
+		"O20 solar 1x2 bertindih door ditolak")
+	_semak_solar_ok(solar_p, Vector2(25.0 * 16.0 + 8.0, 34.0 * 16.0 + 16.0), true,
+		"O21 solar 1x2 sebelah door diterima")
 
 	# Solar bersebelahan solar sedia ada + penuh satu baris, tersepit wall.
 	var baris: Array[Node2D] = []
