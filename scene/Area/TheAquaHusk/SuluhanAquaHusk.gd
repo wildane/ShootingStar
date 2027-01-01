@@ -222,6 +222,10 @@ static func _teks_aksi(aksi: String) -> String:
 static func tunjuk_tolak(pemain: Node2D, aksi: String, pos: Vector2) -> void:
 	if pemain == null or not is_instance_valid(pemain) or not pemain.is_inside_tree():
 		return
+	# Proksi pemain jauh / bot / NPC bukan pemain tempatan: popup tolak tidak
+	# boleh dipaparkan pada skrin pemain lain.
+	if pemain.has_meta("local") and not bool(pemain.get_meta("local")):
+		return
 	var kini := Time.get_ticks_msec()
 	var akhir := int(pemain.get_meta("suluhan_tolak_masa", -100000))
 	if kini - akhir < 700:
@@ -263,10 +267,33 @@ static func server_tolak(server: Object, id_klien: int, aksi: String) -> void:
 static func server_pos_pemain(klien: Dictionary) -> Vector2:
 	return klien.get("pos", Vector2.ZERO)
 
+## Benar bila nod sasaran membawa ID lapisan kawasan yang eksplisit.
+static func ada_lapisan_sasaran(sasaran: Node) -> bool:
+	if sasaran == null or not is_instance_valid(sasaran):
+		return false
+	return ("id_lapisan_kawasan" in sasaran) \
+		or sasaran.has_meta(LapisanRef.META_ID_LAPISAN)
+
+## Benar bila sasaran eksplisit berada pada lapisan berbeza daripada pemain.
+## Sasaran tanpa ID lapisan (SP/ujian lama) tidak dianggap berbeza.
+static func sasaran_lapisan_asing(pemain: Node, sasaran: Node) -> bool:
+	if pemain == null or not is_instance_valid(pemain):
+		return false
+	if not ada_lapisan_sasaran(sasaran):
+		return false
+	return LapisanRef.id_dari_nod(pemain) != LapisanRef.id_dari_nod(sasaran)
+
 ## Benar bila pemain atau sasaran berada dalam kawasan gelap di dunia server.
 static func server_ada_dalam_gelap(server: Object, klien: Dictionary, pos_sasaran: Vector2) -> bool:
 	if typeof(klien) == TYPE_DICTIONARY and klien.has("id_lapisan_kawasan"):
 		return int(klien.get("id_lapisan_kawasan", 0)) == LapisanRef.ID_AQUA
+	# Rekod bot/NPC lama tanpa id_lapisan_kawasan: mereka di lapisan luar (0)
+	# lalai, bukan gelap hanya kerana kedudukan dalam rect kawasan gelap.
+	if typeof(klien) == TYPE_DICTIONARY:
+		var jenis := str(klien.get("jenis_sambungan", ""))
+		var em := str(klien.get("email", "")).strip_edges().to_lower()
+		if jenis == "npc" or em == "npc.pesa@shootingstar.test" or em == "bot@shootingstar.test":
+			return false
 	var kawasan := server_kawasan(server)
 	if kawasan == null:
 		return false

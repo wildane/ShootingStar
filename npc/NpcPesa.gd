@@ -91,6 +91,8 @@ func debug_teleport(pos: Vector2, state: String = "auto") -> bool:
 	_met_lombong = null
 	_bergerak = false
 	pemain.velocity = Vector2.ZERO
+	if pemain.has_method("reset_lapisan_kawasan"):
+		pemain.call("reset_lapisan_kawasan")
 	pemain.global_position = pos
 	var state_baru := state
 	if state_baru != "base" and state_baru != "angkasa":

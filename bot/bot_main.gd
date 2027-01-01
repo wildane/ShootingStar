@@ -610,6 +610,8 @@ func _jalan_npc() -> void:
 func _on_debug_teleport_diterima(pos: Vector2, state: String) -> void:
 	if _pemain == null or not is_instance_valid(_pemain):
 		return
+	if _pemain.has_method("reset_lapisan_kawasan"):
+		_pemain.call("reset_lapisan_kawasan")
 	_pemain.global_position = pos
 	if _pemain is CharacterBody2D:
 		(_pemain as CharacterBody2D).velocity = Vector2.ZERO

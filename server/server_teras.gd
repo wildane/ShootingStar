@@ -1337,6 +1337,7 @@ func _debug_teleport_bot(pos: Vector2, state: String = "auto") -> bool:
 	k["pos"] = pos
 	k["lokasi"] = pos
 	k["state"] = state_baru
+	k["id_lapisan_kawasan"] = 0
 	k["pos_dihantar"] = true
 	k["bergerak"] = false
 	k["paksa_snap_hingga"] = Time.get_ticks_msec() + 500

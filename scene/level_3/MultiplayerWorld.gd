@@ -831,6 +831,7 @@ func _hantar_posisi_sendiri(delta: float) -> void:
 		"senjata_aktif": EquipSenjataRef.senjata_aktif(pemain),
 		"jantina": EquipAuroraRef.jantina(pemain),
 		"kepala": EquipAuroraRef.kepala(pemain),
+		"id_lapisan_kawasan": LapisanRef.id_pemain(pemain),
 	}
 	var profil_meta: Dictionary = ProfilPemainRef.baca_meta(pemain)
 	if profil_meta.has("gaya_rambut"):
@@ -1005,10 +1006,16 @@ func _pemain_sentuh_meteorit(pemain: Node2D, met: Node2D) -> bool:
 	# kosong + bentuk + margin detection + arah hadap +/- 60 darjah.
 	if not EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong"):
 		return false
+	# Meteorit cermin datang dari lapisan luar; pemain dalam TheAquaHusk tidak
+	# boleh menyentuh/menolaknya melalui koordinat bertindih.
+	if SuluhanRef.sasaran_lapisan_asing(pemain, met):
+		return false
+	if not BentukLombongRef.pemain_boleh_lombong(pemain, met):
+		return false
 	if SuluhanRef.aksi_disekat_gelap(pemain, met.global_position, met):
 		SuluhanRef.tunjuk_tolak(pemain, "lombong", met.global_position)
 		return false
-	return BentukLombongRef.pemain_boleh_lombong(pemain, met)
+	return true
 
 func _meteorit_disentuh_pemain(pemain: Node2D) -> String:
 	var jarak_terdekat: float = INF
@@ -5374,9 +5381,11 @@ func _main_kesan_respawn(data: Dictionary) -> void:
 ## Popup visual "HP -1 due to hunger/thirsty" daripada server untuk pemain
 ## sendiri. Paparan sahaja: HP rasmi tidak diubah di sini.
 func _main_kesan_status_popup(data: Dictionary) -> void:
-	var id := str(data.get("id", ""))
-	var id_saya := str(NetworkManager.user_id)
-	if id != "" and id != id_saya:
+	var id := str(data.get("id", "")).strip_edges()
+	var id_saya := str(NetworkManager.user_id).strip_edges()
+	# Popup mesti membawa id pemain ini; id kosong atau id pemain lain ditolak
+	# supaya popup bot/NPC tidak muncul pada skrin pemain lain.
+	if id == "" or id_saya == "" or id != id_saya:
 		return
 	var pemain := _pemain_tempatan()
 	if pemain == null:
@@ -5795,6 +5804,7 @@ func _spawn_meteorit(id: String, pos: Vector2, rot: float, hp: int) -> void:
 	met.name = "MeteoritServer_%s" % id
 	met.set_meta("dari_server", true)
 	met.set_meta("id_server", id)
+	met.set_meta(LapisanRef.META_ID_LAPISAN, LapisanRef.ID_LUAR)
 	met.position = pos
 	met.rotation = rot
 	_dapat_bekas_meteorit().add_child(met)

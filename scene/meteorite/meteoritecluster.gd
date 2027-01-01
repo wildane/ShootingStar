@@ -8,6 +8,7 @@ const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
 const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const DurabilityRef := preload("res://scene/Item/Durability.gd")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 # Kelajuan perlahan mengikut kod base asal anda
 var speed: float = 0.03
@@ -268,6 +269,16 @@ func _kemas_kini_lombong_pemain() -> void:
 		if is_being_mined:
 			_henti_melombong(null)
 		return
+	if SuluhanRef.sasaran_lapisan_asing(pemain, self):
+		_pemain_sentuh = null
+		if is_being_mined:
+			_henti_melombong(pemain)
+		if pemain.has_meta("batu_lombong_aktif") and pemain.get_meta("batu_lombong_aktif") == self:
+			pemain.remove_meta("batu_lombong_aktif")
+		if bool(get_meta("dari_server", false)) and pemain.has_meta("sentuh_meteorit") \
+				and str(pemain.get_meta("sentuh_meteorit")) == str(get_meta("id_server", "")):
+			pemain.remove_meta("sentuh_meteorit")
+		return
 	var mengadap: bool = BentukLombongRef.pemain_mengadap_lombong(pemain, self) \
 			and EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong")
 	if mengadap and SuluhanRef.aksi_disekat_gelap(pemain, global_position, self):
@@ -325,6 +336,10 @@ func _on_objek_masuk(target: Node2D) -> void:
 		return
 	# Pemain dalam kapal tidak boleh melombong. Dia kena turun dulu.
 	if target.is_in_group("DalamKapal"):
+		return
+	# Proksi pemain jauh/bot bukan kawalan tempatan; jangan cetuskan sentuhan
+	# atau popup tempatan pada klien pemain ini.
+	if target.has_meta("local") and not bool(target.get_meta("local")):
 		return
 	if target.name == "Player" or target.is_in_group("Player"):
 		_pemain_sentuh = target

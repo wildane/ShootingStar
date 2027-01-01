@@ -41,6 +41,7 @@ func _mula_npc_dunia() -> void:
 		"lombong": {"hidup": false, "menyentuh": false, "warna": "", "warna_alur": "", "alat": false},
 		"vital_masa": 0.0, "drone": -1, "drone_cooldown": 0.0,
 		"dalam_kapal": false, "aurora": 0, "peralatan": {},
+		"id_lapisan_kawasan": 0,
 		"mayat_id": 0, "mayat_masa": 0.0, "sarang_id": 0, "sarang_masa": 0.0,
 		"ship_cooldown": 0.0, "kapal_id": 0,
 	}
@@ -72,3 +73,9 @@ func _kemas_kini_npc() -> void:
 	k["aurora"] = 0
 	k["peralatan"] = {}
 	k["dalam_kapal"] = false
+	var lap := 0
+	if _npc_host.has_method("pemain_npc"):
+		var pn = _npc_host.call("pemain_npc")
+		if pn != null and is_instance_valid(pn):
+			lap = LapisanRef.id_dari_nod(pn)
+	k["id_lapisan_kawasan"] = maxi(0, lap)

@@ -882,6 +882,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 					pos_baru = pos_lama
 				_klien[id]["pos"] = pos_baru
 				_klien[id]["pos_dihantar"] = true
+				# Bot/NPC: segerakkan ID lapisan kawasan ikut pemain semasa supaya
+				# semakan gelap tidak guna rekod lapisan basi. Pemain sebenar kekal
+				# ikut kuasa server (mesej lapisan_kawasan tangga).
+				if _klien_ialah_bot(id) and data.has("id_lapisan_kawasan"):
+					var lap_baru: int = clampi(int(data.get("id_lapisan_kawasan", 0)), 0, 4)
+					if lap_baru != int(_klien[id].get("id_lapisan_kawasan", 0)):
+						_klien[id]["id_lapisan_kawasan"] = lap_baru
+						_kotor = true
 				_reset_mayat_jika_jauh(id)
 				_reset_sarang_jika_jauh(id)
 				# Simpan lokasi terakhir pemain (ikut email).
