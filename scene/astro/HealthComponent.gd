@@ -131,7 +131,8 @@ func pakai_hp_server(nilai: int, mati: bool = false, baki_mati: float = 1.5) -> 
 		player.set_process(true)
 		if player is CharacterBody2D:
 			(player as CharacterBody2D).set_collision_layer_value(1, true)
-			(player as CharacterBody2D).set_collision_mask_value(1, true)
+			# Kekal jangan langgar pemain/bot lain; mask layer 1 (player) mesti mati.
+			(player as CharacterBody2D).set_collision_mask_value(1, false)
 			var sprite := _find_player_sprite()
 			if is_instance_valid(sprite):
 				sprite.modulate = Color.WHITE

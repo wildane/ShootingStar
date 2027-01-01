@@ -72,7 +72,8 @@ func _badan_pejal_pemain(c) -> bool:
 	var n := c as Node
 	if n.is_queued_for_deletion():
 		return false
-	var kumpulan := ["PemainServer", "Spaceship"]
+	# Hanya kapal yang menghalang; pemain/bot lain boleh bertindih.
+	var kumpulan := ["Spaceship"]
 	for k in kumpulan:
 		if n.is_in_group(k):
 			return true
@@ -99,9 +100,9 @@ func _pemain_pos_bertindih(pos: Vector2, id: int) -> bool:
 	var q := PhysicsShapeQueryParameters2D.new()
 	q.shape = _bentuk_kapsul_pemain
 	q.transform = Transform2D(0.0, pos)
-	# Proksi pemain (1) dan kapal (2). Mob (128) serta Penghalang/perabot (16)
-	# tidak menghalang pergerakan pemain.
-	q.collision_mask = 1 | 2
+	# Hanya kapal (2) yang menghalang; pemain/bot lain (1) diabaikan supaya
+	# semua pemain boleh bertindih.
+	q.collision_mask = 2
 	q.collide_with_bodies = true
 	q.collide_with_areas = false
 	var kecuali: Array[RID] = []

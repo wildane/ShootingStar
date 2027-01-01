@@ -285,7 +285,8 @@ func _on_respawn_pressed() -> void:
 	if player is CharacterBody2D:
 		player.velocity = Vector2.ZERO
 		player.set_collision_layer_value(1, true)
-		player.set_collision_mask_value(1, true)
+		# Pemain tak langgar pemain/bot lain (mask layer 1 mati).
+		player.set_collision_mask_value(1, false)
 	_tukar_ke_base_state()
 	var status_respawn := player.get_node_or_null("StatusPemain")
 	if status_respawn != null and status_respawn.has_method("reset_penuh"):
@@ -313,7 +314,8 @@ func _on_respawn_pressed() -> void:
 	if player is CharacterBody2D:
 		player.velocity = Vector2.ZERO
 		player.set_collision_layer_value(1, true)
-		player.set_collision_mask_value(1, true)
+		# Pemain tak langgar pemain/bot lain (mask layer 1 mati).
+		player.set_collision_mask_value(1, false)
 	player.set_physics_process(true)
 	player.set_process(true)
 	var sm := player.get_node_or_null("StateMachine")

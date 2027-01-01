@@ -477,23 +477,23 @@ position = Vector2(141, 186)
 metadata/_edit_lock_ = true
 
 [node name="ChargingStationNeutral" parent="Y_Sort_Container" instance=ExtResource("74_neut_cas")]
-position = Vector2(106, 212)
+position = Vector2(180, 200)
 script = ExtResource("75_neut_cas_script")
 
 [node name="SmelterNeutral" parent="Y_Sort_Container" instance=ExtResource("72_neut_smel")]
-position = Vector2(178, 205)
+position = Vector2(98, 240)
 script = ExtResource("73_neut_smel_script")
 
 [node name="FabricatorNeutral" parent="Y_Sort_Container" instance=ExtResource("76_neut_fab")]
-position = Vector2(114, 253)
+position = Vector2(184, 252)
 script = ExtResource("77_neut_fab_script")
 
 [node name="KitchenNeutral" parent="Y_Sort_Container" instance=ExtResource("78_neut_kit")]
-position = Vector2(142, 229)
+position = Vector2(100, 208)
 script = ExtResource("79_neut_kit_script")
 
 [node name="PowerInverterNeutral" parent="Y_Sort_Container" instance=ExtResource("70_neut_inv")]
-position = Vector2(178, 242)
+position = Vector2(152, 248)
 
 [node name="SolarPanelNeutral1" parent="Y_Sort_Container" instance=ExtResource("71_neut_sun")]
 position = Vector2(194, 336)
