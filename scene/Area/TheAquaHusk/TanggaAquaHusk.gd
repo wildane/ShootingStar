@@ -20,6 +20,12 @@ const TRAPDOOR_BUMBUNG: Texture2D = preload("res://scene/Area/TheAquaHusk/trapdo
 ## Saiz paparan trapdoor bumbung sama dengan bentuk trigger TanggaBumbung
 ## (RectangleShape2D_tangga 44x44).
 const TRAPDOOR_SAIZ: Vector2 = Vector2(44.0, 44.0)
+const TANGGA_CAGE: Texture2D = preload("res://scene/Area/TheAquaHusk/tangga_cage_bawah.webp")
+## Lebar paparan cage tangga bawah (kandungan lukisan ~60 px; kanvas 68 px).
+const TANGGA_CAGE_LEBAR: float = 68.0
+## Pusat sprite dianjak ke kiri dari trigger supaya bracket kanan asset duduk
+## rapat pada dinding kanan dalam lantai bawah (x~321).
+const TANGGA_CAGE_OFFSET: Vector2 = Vector2(-13.5, 0.0)
 
 const MASA_GERAK_MULUT: float = 0.15
 const MASA_FADE: float = 0.2
@@ -66,29 +72,15 @@ func _bina_visual() -> void:
 		var saiz_teks: Vector2 = _sprite.texture.get_size()
 		if saiz_teks.x > 0.0 and saiz_teks.y > 0.0:
 			_sprite.scale = Vector2(TRAPDOOR_SAIZ.x / saiz_teks.x, TRAPDOOR_SAIZ.y / saiz_teks.y)
+		_sprite.position = Vector2.ZERO
 		_sprite.z_index = 50
 	else:
-		var lebar: int = 26
-		var tinggi: int = 44
-		var img := Image.create(lebar, tinggi, false, Image.FORMAT_RGBA8)
-		img.fill(Color(0, 0, 0, 0))
-		var besi := Color(0.62, 0.66, 0.70, 1.0)
-		var besi_gelap := Color(0.34, 0.37, 0.40, 1.0)
-		for y in range(0, tinggi):
-			for x in range(0, lebar):
-				if (x >= 5 and x <= 7) or (x >= lebar - 8 and x <= lebar - 6):
-					img.set_pixel(x, y, besi)
-		for baris in [5, 13, 21, 29, 37]:
-			for x in range(5, lebar - 5):
-				for y in range(baris, baris + 3):
-					img.set_pixel(x, y, besi_gelap)
-		# Tapak tangga (plat besi) di lantai.
-		for x in range(1, lebar - 1):
-			for y in range(tinggi - 4, tinggi):
-				img.set_pixel(x, y, Color(0.28, 0.3, 0.33, 1.0))
-		_sprite.texture = ImageTexture.create_from_image(img)
+		_sprite.texture = TANGGA_CAGE
+		var saiz_cage: Vector2 = _sprite.texture.get_size()
+		if saiz_cage.x > 0.0:
+			_sprite.scale = Vector2.ONE * (TANGGA_CAGE_LEBAR / saiz_cage.x)
+		_sprite.position = TANGGA_CAGE_OFFSET
 		_sprite.z_index = 5
-	_sprite.position = Vector2.ZERO
 	add_child(_sprite)
 
 

@@ -676,7 +676,21 @@ func _jalan() -> void:
 	tangga_bumbung.call("_process", 0.016)
 	tangga_bawah.call("_process", 0.016)
 	_semak(not sprite_turun.visible and sprite_naik.visible,
-		"N5: ID 1 di lantai bawah -> hanya tangga lantai bawah kelihatan (z 5 atas lantai, bawah pemain)")
+		"N5: ID 1 di lantai bawah -> hanya tangga cage lantai bawah kelihatan (z 5 atas lantai, bawah pemain)")
+	var tex_cage: Texture2D = sprite_naik.texture
+	var saiz_cage_papar: Vector2 = Vector2(tex_cage.get_width(), tex_cage.get_height()) * sprite_naik.scale \
+		if tex_cage != null else Vector2.ZERO
+	var ada_sprite_cage_lain: bool = false
+	for anak_cage in tangga_bawah.get_children():
+		if anak_cage is Sprite2D and anak_cage != sprite_naik:
+			ada_sprite_cage_lain = true
+	var pusat_cage_x: float = tangga_bawah.position.x + sprite_naik.position.x
+	var tepi_bracket_x: float = pusat_cage_x + saiz_cage_papar.x * (495.0 / 512.0 - 0.5)
+	_semak(tex_cage != null and tex_cage.resource_path.ends_with("tangga_cage_bawah.webp") \
+			and saiz_cage_papar.x >= 60.0 and saiz_cage_papar.x <= 70.0 \
+			and absf(tepi_bracket_x - 321.25) <= 2.0 and not ada_sprite_cage_lain,
+		"N5b: tangga_cage_bawah.webp %.0fpx, bracket rapat dinding kanan (x~%.1f), tiada sprite lama" \
+			% [saiz_cage_papar.x, tepi_bracket_x])
 	_aqua.call("_kemas_kini", 0.05)
 	var cahaya = _aqua.get("lampu_tangga")
 	var cahaya_ok: bool = cahaya != null and is_instance_valid(cahaya) and cahaya is PointLight2D
