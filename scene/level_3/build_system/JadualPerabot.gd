@@ -11,14 +11,17 @@ extends RefCounted
 
 const SEL: float = 16.0
 const KUMPULAN_RANCANGAN: String = "RancanganPerabotDiletak"
+const TRIGGER_TAMBAH_BIASA: Vector2 = Vector2(8.0, 8.0)
+const TRIGGER_TAMBAH_LEBAR: Vector2 = Vector2(16.0, 16.0)
+const KUNCI_TRIGGER_LEBAR: Array[String] = ["charging", "inverter", "solar"]
 
 const DATA: Dictionary = {
 	"smelter": {
 		"nama": "Smelter",
 		"actual": "res://scene/level_3/build_system/smelter/Smelter_Actual.tscn",
 		"preview": "res://scene/level_3/build_system/smelter/Smelter_Preview.tscn",
-		"px": Vector2(32.0, 16.0),
-		"grid": Vector2i(2, 1),
+		"px": Vector2(32.0, 32.0),
+		"grid": Vector2i(2, 2),
 		"orientasi": "horizontal",
 		"perlu_zon": true,
 		"ikon": "res://scene/ui/ikon/perabot_smelter_biru.png",
@@ -27,8 +30,8 @@ const DATA: Dictionary = {
 		"nama": "Fabricator",
 		"actual": "res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn",
 		"preview": "res://scene/level_3/build_system/fabricator/Fabricator_Preview.tscn",
-		"px": Vector2(32.0, 16.0),
-		"grid": Vector2i(2, 1),
+		"px": Vector2(32.0, 32.0),
+		"grid": Vector2i(2, 2),
 		"orientasi": "horizontal",
 		"perlu_zon": true,
 		"ikon": "res://scene/ui/ikon/perabot_fabricator_biru.png",
@@ -37,8 +40,8 @@ const DATA: Dictionary = {
 		"nama": "Kitchen",
 		"actual": "res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn",
 		"preview": "res://scene/level_3/build_system/kitchen_table/KitchenTable_Preview.tscn",
-		"px": Vector2(32.0, 16.0),
-		"grid": Vector2i(2, 1),
+		"px": Vector2(32.0, 32.0),
+		"grid": Vector2i(2, 2),
 		"orientasi": "horizontal",
 		"perlu_zon": true,
 		"ikon": "res://scene/ui/ikon/perabot_kitchen_biru.png",
@@ -47,8 +50,8 @@ const DATA: Dictionary = {
 		"nama": "Upgrade Station",
 		"actual": "res://scene/level_3/build_system/upgrade_station/UpgradeStation_Actual.tscn",
 		"preview": "res://scene/level_3/build_system/upgrade_station/UpgradeStation_Preview.tscn",
-		"px": Vector2(32.0, 16.0),
-		"grid": Vector2i(2, 1),
+		"px": Vector2(32.0, 32.0),
+		"grid": Vector2i(2, 2),
 		"orientasi": "horizontal",
 		"perlu_zon": true,
 		"ikon": "res://scene/level_3/build_system/upgrade_station/upgrade_station_icon.svg",
@@ -57,8 +60,8 @@ const DATA: Dictionary = {
 		"nama": "Research Table",
 		"actual": "res://scene/level_3/build_system/research_table/ResearchTable_Actual.tscn",
 		"preview": "res://scene/level_3/build_system/research_table/ResearchTable_Preview.tscn",
-		"px": Vector2(32.0, 16.0),
-		"grid": Vector2i(2, 1),
+		"px": Vector2(32.0, 32.0),
+		"grid": Vector2i(2, 2),
 		"orientasi": "horizontal",
 		"perlu_zon": true,
 		"ikon": "res://scene/ui/ikon/perabot_research_biru.png",
@@ -145,6 +148,19 @@ const _KATA_KUNCI: Dictionary = {
 	"space_factory": "factory",
 }
 
+## Perabot neutral bukan perabot pemain: jangan ikut grid, trigger atau rotate.
+static func ialah_neutral(nod: Node) -> bool:
+	if nod == null or not is_instance_valid(nod):
+		return false
+	if nod.is_in_group("PerabotNeutral"):
+		return true
+	var skrip = nod.get_script()
+	if skrip is Script:
+		var laluan_skrip := str((skrip as Script).resource_path)
+		if laluan_skrip.contains("/neutral/") or laluan_skrip.get_file().ends_with("_neutral.gd"):
+			return true
+	return false
+
 static func kunci_daripada_laluan(laluan: String) -> String:
 	if laluan.is_empty():
 		return ""
@@ -159,7 +175,7 @@ static func kunci_daripada_laluan(laluan: String) -> String:
 	return ""
 
 static func kunci_daripada_nod(nod: Node) -> String:
-	if nod == null or not is_instance_valid(nod):
+	if nod == null or not is_instance_valid(nod) or ialah_neutral(nod):
 		return ""
 	if nod.has_meta("perabot_kunci"):
 		return str(nod.get_meta("perabot_kunci"))
@@ -176,7 +192,7 @@ static func kunci_daripada_nod(nod: Node) -> String:
 
 ## Kunci hanya untuk perabot siap (bukan preview/rancangan).
 static func kunci_actual_daripada_nod(nod: Node) -> String:
-	if nod == null or not is_instance_valid(nod):
+	if nod == null or not is_instance_valid(nod) or ialah_neutral(nod):
 		return ""
 	if nod.has_meta("perabot_preview") or nod.is_in_group(KUMPULAN_RANCANGAN):
 		return ""
@@ -204,6 +220,16 @@ static func sah(kunci: String) -> bool:
 
 static func saiz_asas(kunci: String) -> Vector2:
 	return (DATA[kunci]["px"] as Vector2) if DATA.has(kunci) else Vector2.ZERO
+
+## Area trigger lebih besar daripada body: +4px setiap sisi (biasa),
+## +8px setiap sisi untuk Charging/Solar/Inverter. Space Factory kekal.
+static func saiz_trigger(kunci: String) -> Vector2:
+	var saiz := saiz_asas(kunci)
+	if saiz == Vector2.ZERO or kunci == "factory":
+		return saiz
+	if KUNCI_TRIGGER_LEBAR.has(kunci):
+		return saiz + TRIGGER_TAMBAH_LEBAR
+	return saiz + TRIGGER_TAMBAH_BIASA
 
 static func rotasi_normal(rotasi: int) -> int:
 	var r: int = rotasi % 360
@@ -248,13 +274,15 @@ static func letak_preview(p: Node2D, pos: Vector2) -> Vector2:
 	p.global_position = disnap
 	return disnap
 
-## Semak dan tetapkan bentuk asas preview/perabot: sprite muat dalam footprint,
-## body dan area klik sama dengan footprint, offset (0, 0).
-static func pasang_bentuk(nod: Node2D, kunci: String) -> void:
-	if nod == null or not is_instance_valid(nod) or not nod.is_inside_tree() or not sah(kunci):
+## Semak dan tetapkan bentuk asas preview/perabot: sprite muat dalam footprint.
+## Body = footprint grid; Area2D siap = trigger lebih besar (offset 0).
+## Preview guna footprint body untuk semakan snap/pertindihan.
+static func pasang_bentuk(nod: Node2D, kunci: String, guna_trigger: bool = true) -> void:
+	if nod == null or not is_instance_valid(nod) or not nod.is_inside_tree() or not sah(kunci) or ialah_neutral(nod):
 		return
 	nod.set_meta("perabot_kunci", kunci)
 	var px := saiz_asas(kunci)
+	var trigger_px := saiz_trigger(kunci) if guna_trigger else px
 	var sprite = nod.get("sprite")
 	if not (sprite is Sprite2D):
 		sprite = nod.get_node_or_null("Sprite2D")
@@ -270,11 +298,16 @@ static func pasang_bentuk(nod: Node2D, kunci: String) -> void:
 		if anak is CollisionShape2D:
 			_tetapkan_kolider(anak as CollisionShape2D, px)
 		elif anak is Area2D:
-			(anak as Area2D).position = Vector2.ZERO
-			(anak as Area2D).rotation = 0.0
-			for cucu in anak.get_children():
+			var kawasan := anak as Area2D
+			kawasan.position = Vector2.ZERO
+			kawasan.rotation = 0.0
+			if guna_trigger:
+				# Trigger tidak menghalang dan tidak dikira untuk snap/pertindihan.
+				kawasan.set_meta("kawasan_trigger", true)
+				kawasan.collision_layer = 0
+			for cucu in kawasan.get_children():
 				if cucu is CollisionShape2D:
-					_tetapkan_kolider(cucu as CollisionShape2D, px)
+					_tetapkan_kolider(cucu as CollisionShape2D, trigger_px)
 
 static func _tetapkan_kolider(kol: CollisionShape2D, px: Vector2) -> void:
 	kol.position = Vector2.ZERO
@@ -287,7 +320,7 @@ static func sedia_actual(nod: Node2D) -> void:
 	if kunci.is_empty():
 		return
 	nod.set_meta("perabot_actual", true)
-	pasang_bentuk(nod, kunci)
+	pasang_bentuk(nod, kunci, true)
 	if not nod.has_meta("rotasi"):
 		nod.set_meta("rotasi", rotasi_normal(int(round(rad_to_deg(nod.rotation)))))
 
@@ -299,7 +332,7 @@ static func sedia_preview(p: Node2D) -> void:
 	if not p.has_meta("rotasi"):
 		p.set_meta("rotasi", 0)
 	# Preview lama yang mewarisi scene: pastikan bukan kunci actual.
-	pasang_bentuk(p, kunci)
+	pasang_bentuk(p, kunci, false)
 	# Jangan set perabot_actual pada preview.
 	if p.has_meta("perabot_actual"):
 		p.remove_meta("perabot_actual")
@@ -454,6 +487,8 @@ static func ada_halangan(nod: Node2D, dunia: World2D, tapak: Rect2) -> bool:
 			continue
 		if kol == nod or nod.is_ancestor_of(kol):
 			continue
+		if kol is Area2D and (kol as Area2D).has_meta("kawasan_trigger"):
+			continue
 		var n: Node = kol
 		if n.is_in_group("Player") or (n.get_parent() != null and n.get_parent().is_in_group("Player")):
 			continue
@@ -480,6 +515,12 @@ static func bertindih_rancangan(nod: Node, tapak: Rect2) -> bool:
 	return false
 
 static func _tapak_nod(nod: Node) -> Rect2:
+	var kunci := kunci_daripada_nod(nod)
+	if not kunci.is_empty() and nod is Node2D:
+		var n2 := nod as Node2D
+		var saiz := saiz_dunia(kunci, rotasi_preview(nod))
+		if saiz.x > 0.0 and saiz.y > 0.0:
+			return Rect2(n2.global_position - saiz * 0.5, saiz)
 	var area = nod.get("area_penderia")
 	if not (area is Area2D) or not is_instance_valid(area):
 		return Rect2()

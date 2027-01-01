@@ -1,8 +1,10 @@
 extends Node2D
 
 ## Ujian headless revamp perabot Shooting Star:
-## - footprint grid 16px untuk 11 perabot (preview + siap)
+## - footprint grid 16px untuk 11 perabot (preview + siap), 5 stesen 2x2 32x32
+## - trigger lebih besar daripada body (+4px/+8px setiap sisi), tidak dikira overlap
 ## - snap tengah footprint, rotate 90° ikut jam (0/90/180/270)
+## - neutral kekal saiz asal, tiada grid/trigger/rotate
 ## - preview merah bila keluar kawasan bina / bertindih
 ## - panel placement (ikon, nama, Rotate, Cancel balik senarai), kekunci R
 ## - rotate perabot siap: berjaya, halangan, luar zon, zon larangan, sedang proses
@@ -90,11 +92,11 @@ func _bina_dunia() -> void:
 # ----------------------------------------------------------
 func _uji_jadual() -> void:
 	var jangka := {
-		"smelter": [Vector2(32, 16), Vector2i(2, 1), "horizontal"],
-		"fabricator": [Vector2(32, 16), Vector2i(2, 1), "horizontal"],
-		"kitchen": [Vector2(32, 16), Vector2i(2, 1), "horizontal"],
-		"upgrade": [Vector2(32, 16), Vector2i(2, 1), "horizontal"],
-		"research": [Vector2(32, 16), Vector2i(2, 1), "horizontal"],
+		"smelter": [Vector2(32, 32), Vector2i(2, 2), "horizontal"],
+		"fabricator": [Vector2(32, 32), Vector2i(2, 2), "horizontal"],
+		"kitchen": [Vector2(32, 32), Vector2i(2, 2), "horizontal"],
+		"upgrade": [Vector2(32, 32), Vector2i(2, 2), "horizontal"],
+		"research": [Vector2(32, 32), Vector2i(2, 2), "horizontal"],
 		"charging": [Vector2(16, 32), Vector2i(2, 1), "vertical"],
 		"inverter": [Vector2(16, 32), Vector2i(2, 1), "vertical"],
 		"solar": [Vector2(16, 32), Vector2i(2, 1), "vertical"],
@@ -109,6 +111,17 @@ func _uji_jadual() -> void:
 		_semak(d.get("px", Vector2.ZERO) == j[0] and d.get("grid", Vector2i.ZERO) == j[1]
 			and str(d.get("orientasi", "")) == j[2],
 			"J2-%s: px=%s grid=%s orientasi=%s" % [str(kunci), str(d.get("px")), str(d.get("grid")), str(d.get("orientasi"))])
+	var jangka_trigger := {
+		"smelter": Vector2(40, 40), "fabricator": Vector2(40, 40),
+		"kitchen": Vector2(40, 40), "upgrade": Vector2(40, 40),
+		"research": Vector2(40, 40), "charging": Vector2(32, 48),
+		"inverter": Vector2(32, 48), "solar": Vector2(32, 48),
+		"storage": Vector2(40, 40), "turret": Vector2(24, 24),
+		"factory": Vector2(128, 128),
+	}
+	for kunci in jangka_trigger.keys():
+		_semak(JADUAL.saiz_trigger(str(kunci)) == jangka_trigger[kunci],
+			"J3-%s: trigger=%s" % [str(kunci), str(JADUAL.saiz_trigger(str(kunci)))])
 
 # ----------------------------------------------------------
 # 2) Kolektor bentuk
@@ -164,6 +177,70 @@ func _semak_kolider(nod: Node, px: Vector2, label: String) -> void:
 			if (anak.shape as RectangleShape2D).size != px or anak.position.length() > 0.01:
 				badan_sah = false
 	_semak(badan_bil >= 1 and badan_sah, label + ": semua bentuk body = %s offset 0" % str(px))
+
+func _semak_bentuk_siap(nod: Node, px: Vector2, trigger_px: Vector2, label: String) -> void:
+	var area = nod.get("area_penderia")
+	_semak(area is Area2D, label + ": Area2D trigger ada")
+	if not (area is Area2D):
+		return
+	var area_node := area as Area2D
+	_semak(area_node.position.length() <= 0.01 and absf(area_node.rotation) <= 0.001,
+		label + ": Area2D offset (0,0) rot 0")
+	_semak(area_node.collision_layer == 0 and area_node.has_meta("kawasan_trigger"),
+		label + ": trigger tidak mengira layer halangan")
+	var area_sah := true
+	var area_bil := 0
+	for anak in area_node.get_children():
+		if anak is CollisionShape2D and anak.shape is RectangleShape2D:
+			area_bil += 1
+			if (anak.shape as RectangleShape2D).size != trigger_px or anak.position.length() > 0.01:
+				area_sah = false
+	_semak(area_bil >= 1 and area_sah, label + ": Area2D trigger = %s offset 0" % str(trigger_px))
+	var badan_sah := true
+	var badan_bil := 0
+	for anak in nod.get_children():
+		if anak is CollisionShape2D and anak.shape is RectangleShape2D:
+			badan_bil += 1
+			if (anak.shape as RectangleShape2D).size != px or anak.position.length() > 0.01:
+				badan_sah = false
+	_semak(badan_bil >= 1 and badan_sah, label + ": body = %s offset 0" % str(px))
+	_semak(trigger_px.x > px.x and trigger_px.y > px.y, label + ": trigger lebih besar dari body")
+
+func _kolider_body_dalam(nod: Node) -> CollisionShape2D:
+	# Cari CollisionShape2D body pertama, termasuk bawah StaticBody2D (neutral).
+	for anak in nod.get_children():
+		if anak is Area2D:
+			continue
+		if anak is CollisionShape2D and anak.shape is RectangleShape2D:
+			return anak as CollisionShape2D
+		if anak is Node:
+			var d := _kolider_body_dalam(anak)
+			if d != null:
+				return d
+	return null
+
+func _kolider_area_dalam(nod: Node) -> CollisionShape2D:
+	var area = nod.get_node_or_null("Area2D")
+	if not (area is Area2D):
+		return null
+	for anak in area.get_children():
+		if anak is CollisionShape2D and anak.shape is RectangleShape2D:
+			return anak as CollisionShape2D
+	return null
+
+func _aabb_kolider_world(kol: CollisionShape2D) -> Rect2:
+	if kol == null or not (kol.shape is RectangleShape2D):
+		return Rect2()
+	var kotak: Rect2 = kol.shape.get_rect()
+	var xf: Transform2D = kol.global_transform
+	var sudut := [xf * kotak.position, xf * Vector2(kotak.end.x, kotak.position.y),
+		xf * kotak.end, xf * Vector2(kotak.position.x, kotak.end.y)]
+	var min_v: Vector2 = sudut[0]
+	var maks_v: Vector2 = sudut[0]
+	for t in sudut:
+		min_v = min_v.min(t)
+		maks_v = maks_v.max(t)
+	return Rect2(min_v, maks_v - min_v)
 
 func _cari_sprite(nod: Node) -> Sprite2D:
 	var spr = nod.get("sprite")
@@ -254,7 +331,7 @@ func _uji_aset() -> void:
 		await _tunggu_frame(3)
 		_semak(JADUAL.kunci_actual_daripada_nod(a) == str(kunci), "A1-%s: perabot siap dikenali" % str(kunci))
 		if str(kunci) != "factory":
-			_semak_kolider(a, px, "A2-%s" % str(kunci))
+			_semak_bentuk_siap(a, px, JADUAL.saiz_trigger(str(kunci)), "A2-%s" % str(kunci))
 		else:
 			# Space Factory: dinding perimeter dewan 128x128 kekal, dalaman boleh dilalui.
 			var extent := Vector2.ZERO
@@ -332,6 +409,123 @@ func _uji_preview_merah() -> void:
 		"M5: preview merah dan tak boleh letak bila bertindih rancangan lain")
 	plan.queue_free()
 	p.queue_free()
+	await _tunggu_frame(2)
+
+# ----------------------------------------------------------
+# 4b) Trigger lebih besar tidak dikira untuk snap/pertindihan
+# ----------------------------------------------------------
+func _uji_trigger_besar() -> void:
+	var inv := (load("res://scene/level_3/build_system/PowerInverter/PowerInverterActual.tscn") as PackedScene).instantiate() as Node2D
+	_ysort.add_child(inv)
+	inv.global_position = Vector2(199.0, 16.0)
+	await _tunggu_frame(3)
+	# Body inv 16x32 (191..207, 0..32); trigger 32x48 (183..215, -8..40).
+	var turret_p := (load("res://scene/level_3/build_system/turret/TurretPreview.tscn") as PackedScene).instantiate() as Node2D
+	_ysort.add_child(turret_p)
+	turret_p.global_position = Vector2(216.0, 24.0)
+	await _tunggu_fizik(4)
+	turret_p.global_position = Vector2(216.0, 24.0)
+	JADUAL.snap_preview(turret_p)
+	await _tunggu_fizik(3)
+	turret_p.imbas_menggunakan_skala_inspector()
+	_semak(bool(turret_p.get("boleh_pasang")),
+		"T1: trigger besar perabot siap tidak dikira pertindihan (body turret bersebelahan body inv)")
+	_semak(RancanganPerabotRef.tapak_dunia(turret_p).size == Vector2(16.0, 16.0),
+		"T2: tapak preview/snap guna body 16x16, bukan trigger 24x24")
+	var spr_t := _cari_sprite(turret_p)
+	_semak(spr_t != null and spr_t.modulate.g > spr_t.modulate.r,
+		"T3: preview hijau bila cuma trigger yang bertindih")
+	# Cuba letak plan pada posisi trigger-only: mesti diterima (tidak bertindih body).
+	var plan := RancanganPalsu.new()
+	plan.add_to_group("RancanganPerabotDiletak")
+	var ar := Area2D.new()
+	var pcs := CollisionShape2D.new()
+	var prs := RectangleShape2D.new()
+	prs.size = Vector2(16.0, 32.0)
+	pcs.shape = prs
+	ar.add_child(pcs)
+	plan.add_child(ar)
+	plan.area_penderia = ar
+	plan.global_position = Vector2(199.0, 16.0)
+	plan.set_meta("perabot_kunci", "inverter")
+	_ysort.add_child(plan)
+	await _tunggu_fizik(2)
+	_semak(not JADUAL.bertindih_rancangan(turret_p, Rect2(208.0, 16.0, 16.0, 16.0)),
+		"T4: semakan pertindihan body sahaja mengabaikan trigger")
+	plan.queue_free()
+	turret_p.queue_free()
+	inv.queue_free()
+	await _tunggu_frame(2)
+
+# ----------------------------------------------------------
+# 4c) Neutral: tiada grid/trigger/rotate, bentuk asal dikekalkan
+# ----------------------------------------------------------
+func _semak_neutral(nod: Node, body_saiz: Vector2, body_pos: Vector2,
+		area_saiz: Vector2, area_pos: Vector2, label: String) -> void:
+	var body := _kolider_body_dalam(nod)
+	_semak(body != null and (body.shape as RectangleShape2D).size == body_saiz
+		and body.position.distance_to(body_pos) <= 0.01,
+		label + ": body %s offset %s" % [str(body_saiz), str(body_pos)])
+	var area := _kolider_area_dalam(nod)
+	_semak(area != null and (area.shape as RectangleShape2D).size == area_saiz
+		and area.position.distance_to(area_pos) <= 0.01,
+		label + ": area %s offset %s" % [str(area_saiz), str(area_pos)])
+
+func _uji_neutral() -> void:
+	var neutral_specs := [
+		["smelter", "res://scene/level_3/build_system/smelter/Smelter_Actual.tscn",
+			"res://scene/level_3/build_system/neutral/smelter_neutral.gd"],
+		["fabricator", "res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn",
+			"res://scene/level_3/build_system/neutral/fabricator_neutral.gd"],
+		["kitchen", "res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn",
+			"res://scene/level_3/build_system/neutral/kitchen_neutral.gd"],
+		["charging", "res://scene/level_3/build_system/ChargingStation/ChargingStationActual.tscn",
+			"res://scene/level_3/build_system/neutral/charging_station_neutral.gd"],
+	]
+	for i in neutral_specs.size():
+		var spec: Array = neutral_specs[i]
+		var nod := (load(str(spec[1])) as PackedScene).instantiate() as Node2D
+		nod.set_script(load(str(spec[2])))
+		_ysort.add_child(nod)
+		nod.global_position = Vector2(400.0 + float(i) * 80.0, 40.3)
+		await _tunggu_frame(3)
+		var label := "N-%s" % str(spec[0])
+		_semak(nod.is_in_group("PerabotNeutral") and not nod.is_in_group("Furniture"),
+			label + ": kumpulan neutral sahaja")
+		_semak(JADUAL.kunci_daripada_nod(nod) == "" and JADUAL.kunci_actual_daripada_nod(nod) == "",
+			label + ": bukan perabot grid")
+		_semak_neutral(nod, Vector2(20.0, 12.5), Vector2(0.0, -8.0),
+			Vector2(20.0, 16.25), Vector2(0.0, -8.0), label)
+		var spr := _cari_sprite(nod)
+		_semak(spr != null and absf(absf(spr.scale.x) - 0.05) <= 0.001,
+			label + ": skala sprite asal 0.05")
+		var btn := nod.find_child("ButtonRotate", true, false)
+		_semak(btn == null, label + ": tiada butang Rotate")
+		var pos_asal := nod.global_position
+		JADUAL.sedia_actual(nod)
+		JADUAL.letak_preview(nod, Vector2(123.4, 567.8))
+		_semak(nod.global_position.distance_to(pos_asal) <= 0.001 and JADUAL.rotasi_nod(nod) == 0,
+			label + ": tidak di-snap grid dan tidak berputar")
+		nod.queue_free()
+		await _tunggu_frame(2)
+
+	# Neutral inverter & solar: scene tersendiri tanpa grid/trigger pemain.
+	var inv_n := (load("res://scene/level_3/build_system/neutral/PowerInverterNeutral.tscn") as PackedScene).instantiate() as Node2D
+	_ysort.add_child(inv_n)
+	await _tunggu_frame(2)
+	_semak_neutral(inv_n, Vector2(14.0, 23.0), Vector2(0.0, 0.5),
+		Vector2(18.0, 26.125), Vector2(0.0, 0.5), "N-inverter")
+	_semak(JADUAL.kunci_daripada_nod(inv_n) == "" and JADUAL.kunci_actual_daripada_nod(inv_n) == "",
+		"N-inverter: bukan perabot grid")
+	inv_n.queue_free()
+	var solar_n := (load("res://scene/level_3/build_system/neutral/SolarPanelNeutral.tscn") as PackedScene).instantiate() as Node2D
+	_ysort.add_child(solar_n)
+	await _tunggu_frame(2)
+	_semak_neutral(solar_n, Vector2(18.0, 33.625), Vector2.ZERO,
+		Vector2(20.0, 35.0), Vector2.ZERO, "N-solar")
+	_semak(JADUAL.kunci_daripada_nod(solar_n) == "" and JADUAL.kunci_actual_daripada_nod(solar_n) == "",
+		"N-solar: bukan perabot grid")
+	solar_n.queue_free()
 	await _tunggu_frame(2)
 
 # ----------------------------------------------------------
@@ -460,6 +654,17 @@ func _uji_putar_siap() -> void:
 	var pusat_area: Vector2 = area_node.global_position
 	_semak(_dekat(pusat_area.x, inv.global_position.x) and _dekat(pusat_area.y, inv.global_position.y),
 		"S8: area klik pusing sekali dengan pusat sama")
+	var body_kol := _kolider_body_dalam(inv)
+	var body_world := _aabb_kolider_world(body_kol)
+	var area_kol := _kolider_area_dalam(inv)
+	var area_world := _aabb_kolider_world(area_kol)
+	_semak(_dekat(area_kol.shape.size.x, 32.0) and _dekat(area_kol.shape.size.y, 48.0)
+		and _dekat(body_kol.shape.size.x, 16.0) and _dekat(body_kol.shape.size.y, 32.0),
+		"S8a: bentuk tempatan body 16x32 dan trigger 32x48 kekal selepas root rotate")
+	_semak(_dekat(body_world.size.x, 32.0) and _dekat(body_world.size.y, 16.0)
+		and _dekat(area_world.size.x, 48.0) and _dekat(area_world.size.y, 32.0)
+		and area_world.get_center().distance_to(inv.global_position) <= 0.1,
+		"S8b: body dan trigger pusing sekali (dunia body 32x16, trigger 48x32)")
 
 	# Kitar 180/270/0, kembali ke posisi asal.
 	PutaranPerabot.cuba_putar(inv)
@@ -548,6 +753,12 @@ func _uji_putar_siap() -> void:
 		and not cuba_proses and _ada_notis_english(smelter),
 		"S15: sedang proses -> ditolak dengan popup English (%s)" % str(semak_proses.get("sebab", "")))
 	smelter.set("sedang_lebur", false)
+	await _tunggu_frame(1)
+	var putar_2x2 := PutaranPerabot.cuba_putar(smelter)
+	await _tunggu_frame(1)
+	_semak(putar_2x2 and JADUAL.rotasi_nod(smelter) == 90
+		and _dekat(smelter.global_position.x, 200.0) and _dekat(smelter.global_position.y, 0.0),
+		"S15b: perabot 2x2 32x32 berputar 90° dengan posisi tengah kekal")
 	smelter.queue_free()
 	await _tunggu_frame(1)
 
@@ -703,6 +914,8 @@ func _jalan() -> void:
 	_uji_jadual()
 	await _uji_aset()
 	await _uji_preview_merah()
+	await _uji_trigger_besar()
+	await _uji_neutral()
 	await _uji_panel()
 	await _uji_putar_siap()
 	await _uji_mp()

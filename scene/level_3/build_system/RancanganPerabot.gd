@@ -297,6 +297,13 @@ func _dalam_tapak(pos_skrin: Vector2) -> bool:
 # Bentuk kolider digunakan supaya sama dengan semakan zon bina; sprite jadi
 # sandaran kalau tiada kolider.
 static func tapak_dunia(nod: Node) -> Rect2:
+	# Sentiasa guna footprint body grid, bukan area trigger yang lebih besar.
+	var kunci := JADUAL.kunci_daripada_nod(nod)
+	if not kunci.is_empty() and nod is Node2D:
+		var n2 := nod as Node2D
+		var saiz := JADUAL.saiz_dunia(kunci, JADUAL.rotasi_preview(nod))
+		if saiz.x > 0.0 and saiz.y > 0.0:
+			return Rect2(n2.global_position - saiz * 0.5, saiz)
 	var hasil := Rect2()
 	var ada: bool = false
 	var area = nod.get("area_penderia")
