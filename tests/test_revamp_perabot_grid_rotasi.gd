@@ -7,9 +7,9 @@ extends Node2D
 ## - neutral kekal saiz asal, tiada grid/trigger/rotate
 ## - preview merah bila keluar kawasan bina / bertindih
 ## - panel placement (ikon, nama, Rotate, Cancel balik senarai), kekunci R
-## - rotate perabot siap: berjaya, halangan, luar zon, zon larangan, sedang proses
-## - save/load rotation (save lama guna lalai 0)
-## - MP: snapshot server ada rot, handler putar server dan klien
+## - perabot siap: tiada butang Rotate, tiada Demolish baharu, tak boleh putar
+## - save/load rotation semasa placement (save lama guna lalai 0)
+## - MP: snapshot/build rotation kekal; putaran selepas siap diabaikan
 
 const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 const PutaranPerabot := preload("res://scene/level_3/build_system/PutaranPerabot.gd")
@@ -347,8 +347,10 @@ func _uji_aset() -> void:
 		var btn := a.find_child("ButtonRotate", true, false)
 		if btn == null and a.get("_menu") != null:
 			btn = (a.get("_menu") as Node).find_child("ButtonRotate", true, false)
-		_semak(btn is Button and (btn as Button).text == "Rotate",
-			"A4-%s: kad maklumat ada butang Rotate" % str(kunci))
+		_semak(btn == null, "A4-%s: kad maklumat siap tiada butang Rotate" % str(kunci))
+		var semua_demolish := a.find_children("ButtonDemolish", "Button", true, false)
+		_semak(semua_demolish.size() <= 1,
+			"A4b-%s: tiada butang Demolish baharu/berganda (%d)" % [str(kunci), semua_demolish.size()])
 		_semak(JADUAL.rotasi_nod(a) == 0 and absf(a.rotation) <= 0.001,
 			"A5-%s: orientasi lalai 0°" % str(kunci))
 		a.queue_free()
@@ -461,26 +463,33 @@ func _uji_trigger_besar() -> void:
 # 4c) Neutral: tiada grid/trigger/rotate, bentuk asal dikekalkan
 # ----------------------------------------------------------
 func _semak_neutral(nod: Node, body_saiz: Vector2, body_pos: Vector2,
-		area_saiz: Vector2, area_pos: Vector2, label: String) -> void:
+		area_saiz: Vector2, area_pos: Vector2, label: String, ada_area: bool = true) -> void:
 	var body := _kolider_body_dalam(nod)
 	_semak(body != null and (body.shape as RectangleShape2D).size == body_saiz
 		and body.position.distance_to(body_pos) <= 0.01,
 		label + ": body %s offset %s" % [str(body_saiz), str(body_pos)])
 	var area := _kolider_area_dalam(nod)
-	_semak(area != null and (area.shape as RectangleShape2D).size == area_saiz
-		and area.position.distance_to(area_pos) <= 0.01,
-		label + ": area %s offset %s" % [str(area_saiz), str(area_pos)])
+	if ada_area:
+		_semak(area != null and (area.shape as RectangleShape2D).size == area_saiz
+			and area.position.distance_to(area_pos) <= 0.01,
+			label + ": area %s offset %s" % [str(area_saiz), str(area_pos)])
+	else:
+		_semak(area == null, label + ": tiada Area2D seperti asal 8935913")
 
 func _uji_neutral() -> void:
 	var neutral_specs := [
 		["smelter", "res://scene/level_3/build_system/smelter/Smelter_Actual.tscn",
-			"res://scene/level_3/build_system/neutral/smelter_neutral.gd"],
+			"res://scene/level_3/build_system/neutral/smelter_neutral.gd",
+			Vector2(0.0, -8.0)],
 		["fabricator", "res://scene/level_3/build_system/fabricator/Fabricator_Actual.tscn",
-			"res://scene/level_3/build_system/neutral/fabricator_neutral.gd"],
+			"res://scene/level_3/build_system/neutral/fabricator_neutral.gd",
+			Vector2(0.0, -8.0)],
 		["kitchen", "res://scene/level_3/build_system/kitchen_table/KitchenTable_Actual.tscn",
-			"res://scene/level_3/build_system/neutral/kitchen_neutral.gd"],
+			"res://scene/level_3/build_system/neutral/kitchen_neutral.gd",
+			Vector2(0.0, -8.0)],
 		["charging", "res://scene/level_3/build_system/ChargingStation/ChargingStationActual.tscn",
-			"res://scene/level_3/build_system/neutral/charging_station_neutral.gd"],
+			"res://scene/level_3/build_system/neutral/charging_station_neutral.gd",
+			Vector2.ZERO],
 	]
 	for i in neutral_specs.size():
 		var spec: Array = neutral_specs[i]
@@ -494,11 +503,16 @@ func _uji_neutral() -> void:
 			label + ": kumpulan neutral sahaja")
 		_semak(JADUAL.kunci_daripada_nod(nod) == "" and JADUAL.kunci_actual_daripada_nod(nod) == "",
 			label + ": bukan perabot grid")
-		_semak_neutral(nod, Vector2(20.0, 12.5), Vector2(0.0, -8.0),
-			Vector2(20.0, 16.25), Vector2(0.0, -8.0), label)
+		if str(spec[0]) == "charging":
+			_semak_neutral(nod, Vector2(18.0, 26.0), Vector2.ZERO,
+				Vector2(20.0, 28.0), Vector2.ZERO, label)
+		else:
+			_semak_neutral(nod, Vector2(20.0, 12.5), Vector2(0.0, -8.0),
+				Vector2(20.0, 16.25), Vector2(0.0, -8.0), label)
 		var spr := _cari_sprite(nod)
-		_semak(spr != null and absf(absf(spr.scale.x) - 0.05) <= 0.001,
-			label + ": skala sprite asal 0.05")
+		_semak(spr != null and absf(absf(spr.scale.x) - 0.05) <= 0.001
+			and spr.position.distance_to(spec[3]) <= 0.01,
+			label + ": skala/posisi sprite asal")
 		var btn := nod.find_child("ButtonRotate", true, false)
 		_semak(btn == null, label + ": tiada butang Rotate")
 		var pos_asal := nod.global_position
@@ -514,7 +528,7 @@ func _uji_neutral() -> void:
 	_ysort.add_child(inv_n)
 	await _tunggu_frame(2)
 	_semak_neutral(inv_n, Vector2(14.0, 23.0), Vector2(0.0, 0.5),
-		Vector2(18.0, 26.125), Vector2(0.0, 0.5), "N-inverter")
+		Vector2.ZERO, Vector2.ZERO, "N-inverter", false)
 	_semak(JADUAL.kunci_daripada_nod(inv_n) == "" and JADUAL.kunci_actual_daripada_nod(inv_n) == "",
 		"N-inverter: bukan perabot grid")
 	inv_n.queue_free()
@@ -522,7 +536,7 @@ func _uji_neutral() -> void:
 	_ysort.add_child(solar_n)
 	await _tunggu_frame(2)
 	_semak_neutral(solar_n, Vector2(18.0, 33.625), Vector2.ZERO,
-		Vector2(20.0, 35.0), Vector2.ZERO, "N-solar")
+		Vector2.ZERO, Vector2.ZERO, "N-solar", false)
 	_semak(JADUAL.kunci_daripada_nod(solar_n) == "" and JADUAL.kunci_actual_daripada_nod(solar_n) == "",
 		"N-solar: bukan perabot grid")
 	solar_n.queue_free()
@@ -638,128 +652,34 @@ func _uji_putar_siap() -> void:
 	await _tunggu_fizik(3)
 	_semak(not bool(inv.get("player_dekat")), "S3: pemain keluar area -> player_dekat false")
 
-	# Rotate berjaya 90° ikut jam, tapak dan sprite/body/area pusing sekali.
-	var ok := PutaranPerabot.cuba_putar(inv)
-	await _tunggu_frame(2)
-	_semak(ok and JADUAL.rotasi_nod(inv) == 90
-		and absf(inv.rotation - deg_to_rad(90.0)) <= 0.001,
-		"S4: rotate perabot siap 0° -> 90°")
-	_semak(_dekat(inv.global_position.x, 80.0) and _dekat(inv.global_position.y, 40.0),
-		"S5: posisi center ikut footprint baharu (%s)" % str(inv.global_position))
-	var tapak := _saiz_tapak(inv)
-	_semak(_dekat(tapak.x, 32.0) and _dekat(tapak.y, 16.0),
-		"S6: tapak dunia bertukar 32x16 (%s)" % str(tapak))
-	_semak(_tengah_grid(inv.global_position, tapak), "S7: pusat sejajar grid 16px")
-	var area_node = inv.get("area_penderia") as Area2D
-	var pusat_area: Vector2 = area_node.global_position
-	_semak(_dekat(pusat_area.x, inv.global_position.x) and _dekat(pusat_area.y, inv.global_position.y),
-		"S8: area klik pusing sekali dengan pusat sama")
-	var body_kol := _kolider_body_dalam(inv)
-	var body_world := _aabb_kolider_world(body_kol)
-	var area_kol := _kolider_area_dalam(inv)
-	var area_world := _aabb_kolider_world(area_kol)
-	_semak(_dekat(area_kol.shape.size.x, 32.0) and _dekat(area_kol.shape.size.y, 48.0)
-		and _dekat(body_kol.shape.size.x, 16.0) and _dekat(body_kol.shape.size.y, 32.0),
-		"S8a: bentuk tempatan body 16x32 dan trigger 32x48 kekal selepas root rotate")
-	_semak(_dekat(body_world.size.x, 32.0) and _dekat(body_world.size.y, 16.0)
-		and _dekat(area_world.size.x, 48.0) and _dekat(area_world.size.y, 32.0)
-		and area_world.get_center().distance_to(inv.global_position) <= 0.1,
-		"S8b: body dan trigger pusing sekali (dunia body 32x16, trigger 48x32)")
+	# Kad maklumat siap: tiada Rotate, tiada Demolish baharu/berganda.
+	var btn_rot := inv.find_child("ButtonRotate", true, false)
+	_semak(btn_rot == null, "S4: kad maklumat perabot siap tiada butang Rotate")
+	var semua_demolish := inv.find_children("ButtonDemolish", "Button", true, false)
+	_semak(semua_demolish.size() <= 1,
+		"S5: tiada butang Demolish baharu/berganda (%d)" % semua_demolish.size())
+	# Cubaan rotate perabot siap mesti ditolak; posisi/rotasi kekal.
+	var cuba := PutaranPerabot.cuba_putar(inv)
+	await _tunggu_frame(1)
+	_semak(not cuba and JADUAL.rotasi_nod(inv) == 0
+		and inv.global_position.distance_to(Vector2(72.0, 48.0)) <= 0.01,
+		"S6: rotate perabot siap ditolak, posisi dan rotasi kekal")
 
-	# Kitar 180/270/0, kembali ke posisi asal.
-	PutaranPerabot.cuba_putar(inv)
-	PutaranPerabot.cuba_putar(inv)
-	PutaranPerabot.cuba_putar(inv)
-	await _tunggu_frame(2)
-	_semak(JADUAL.rotasi_nod(inv) == 0 and _dekat(inv.global_position.x, 72.0)
-		and _dekat(inv.global_position.y, 48.0),
-		"S9: kitar 90/180/270/0 kembali ke posisi asal")
-	PutaranPerabot.cuba_putar(inv)
-	await _tunggu_frame(2)
-
-	# Save component simpan rotation 90 dan save lama lalai 0.
+	# SaveComponent kekalkan rotation yang ditetapkan semasa placement.
+	JADUAL.guna_putaran(inv, 90)
+	await _tunggu_frame(1)
 	var sc := inv.get_node_or_null("SaveComponent")
 	_semak(sc != null and int((sc.call("get_data") as Dictionary).get("rotation", -1)) == 90,
-		"S10: SaveComponent simpan rotation 90")
+		"S7: SaveComponent simpan rotation placement 90")
+	JADUAL.guna_putaran(inv, 0)
 	var inv_baru := scene.instantiate() as Node2D
 	_ysort.add_child(inv_baru)
 	inv_baru.global_position = Vector2(300.0, 0.0)
 	await _tunggu_frame(2)
 	var sc2 := inv_baru.get_node_or_null("SaveComponent")
 	_semak(sc2 != null and int((sc2.call("get_data") as Dictionary).get("rotation", -1)) == 0,
-		"S11: perabot lalai simpan rotation 0")
+		"S8: perabot lalai simpan rotation 0")
 	inv_baru.queue_free()
-	await _tunggu_frame(1)
-
-	# Halangan -> gagal, popup English, tak berubah.
-	var halang := StaticBody2D.new()
-	halang.collision_layer = 2
-	var hcs := CollisionShape2D.new()
-	var hrs := RectangleShape2D.new()
-	hrs.size = Vector2(16.0, 32.0)
-	hcs.shape = hrs
-	halang.add_child(hcs)
-	_ysort.add_child(halang)
-	halang.global_position = Vector2(72.0, 48.0)
-	await _tunggu_fizik(3)
-	var berjaya_halang := PutaranPerabot.cuba_putar(inv)
-	await _tunggu_frame(1)
-	_semak(not berjaya_halang and JADUAL.rotasi_nod(inv) == 90
-		and _ada_notis_english(inv),
-		"S12: halangan -> rotate ditolak, popup English keluar")
-	halang.queue_free()
-	await _tunggu_fizik(2)
-
-	# Luar kawasan bina -> gagal + popup English.
-	var inv_luar := scene.instantiate() as Node2D
-	_ysort.add_child(inv_luar)
-	inv_luar.global_position = Vector2(640.0, 0.0)
-	await _tunggu_frame(2)
-	var semak_luar: Dictionary = JADUAL.semak_putaran(inv_luar, 90)
-	var cuba_luar := PutaranPerabot.cuba_putar(inv_luar)
-	await _tunggu_frame(1)
-	_semak(not bool(semak_luar.get("boleh", true))
-		and str(semak_luar.get("sebab", "")).contains("outside build area")
-		and not cuba_luar and _ada_notis_english(inv_luar),
-		"S13: luar kawasan bina -> ditolak dengan popup English (%s)" % str(semak_luar.get("sebab", "")))
-	inv_luar.queue_free()
-	await _tunggu_frame(1)
-
-	# Zon larangan -> gagal + popup English.
-	var zon_larang := ZonBinaan.cipta_segi(self, "ZonLaranganUji", Vector2(64.0, 64.0), Vector2(72.0, 48.0))
-	await _tunggu_fizik(3)
-	var semak_larang: Dictionary = JADUAL.semak_putaran(inv, 180)
-	var cuba_larang := PutaranPerabot.cuba_putar(inv)
-	await _tunggu_frame(1)
-	_semak(not bool(semak_larang.get("boleh", true))
-		and str(semak_larang.get("sebab", "")).contains("restricted area")
-		and not cuba_larang and _ada_notis_english(inv),
-		"S14: zon larangan -> ditolak dengan popup English (%s)" % str(semak_larang.get("sebab", "")))
-	zon_larang.queue_free()
-	await _tunggu_fizik(2)
-
-	# Sedang proses -> gagal + popup English (contoh Smelter sedang lebur).
-	var smelter := (load("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn") as PackedScene).instantiate() as Node2D
-	_ysort.add_child(smelter)
-	smelter.global_position = Vector2(200.0, 0.0)
-	await _tunggu_frame(3)
-	smelter.set("sedang_lebur", true)
-	await _tunggu_frame(1)
-	var semak_proses: Dictionary = JADUAL.semak_putaran(smelter, 90)
-	var cuba_proses := PutaranPerabot.cuba_putar(smelter)
-	await _tunggu_frame(1)
-	_semak(not bool(semak_proses.get("boleh", true))
-		and str(semak_proses.get("sebab", "")).contains("processing")
-		and not cuba_proses and _ada_notis_english(smelter),
-		"S15: sedang proses -> ditolak dengan popup English (%s)" % str(semak_proses.get("sebab", "")))
-	smelter.set("sedang_lebur", false)
-	await _tunggu_frame(1)
-	var putar_2x2 := PutaranPerabot.cuba_putar(smelter)
-	await _tunggu_frame(1)
-	_semak(putar_2x2 and JADUAL.rotasi_nod(smelter) == 90
-		and _dekat(smelter.global_position.x, 200.0) and _dekat(smelter.global_position.y, 0.0),
-		"S15b: perabot 2x2 32x32 berputar 90° dengan posisi tengah kekal")
-	smelter.queue_free()
 	await _tunggu_frame(1)
 
 	# Load rancangan: rotation 90 dipulihkan; save lama tiada rotation -> 0.
@@ -779,8 +699,8 @@ func _uji_putar_siap() -> void:
 				plan_90 = n as Node2D
 			if JADUAL.rotasi_preview(n) == 0 and _dekat(n.global_position.x, 480.0):
 				plan_0 = n as Node2D
-	_semak(plan_90 != null, "S16: load rancangan rotation 90 dipulihkan")
-	_semak(plan_0 != null, "S17: save lama tanpa rotation guna orientasi lalai 0°")
+	_semak(plan_90 != null, "S9: load rancangan rotation 90 dipulihkan")
+	_semak(plan_0 != null, "S10: save lama tanpa rotation guna orientasi lalai 0°")
 	if plan_90 != null:
 		plan_90.queue_free()
 	if plan_0 != null:
@@ -848,7 +768,7 @@ func _uji_mp() -> void:
 			semak_snap = false
 	_semak(semak_snap, "MP2: snapshot_binaan bawa rotation setiap perabot (11 jenis)")
 
-	# Server rotate perabot siap: sahkan, tukar posisi/rot, siar kesan.
+	# Server abaikan putaran selepas siap (rotation hanya semasa placement).
 	ws.mesej.clear()
 	srv.call("_perabot_putar", 1, {"x": inv.global_position.x, "y": inv.global_position.y, "rot": 90})
 	await _tunggu_frame(2)
@@ -857,19 +777,17 @@ func _uji_mp() -> void:
 		var d = JSON.parse_string(str(teks))
 		if typeof(d) == TYPE_DICTIONARY and str(d.get("kesan", "")) == "perabot_putar":
 			kesan_putar = d
-	_semak(JADUAL.rotasi_nod(inv) == 90 and _dekat(inv.global_position.x, 80.0)
-		and _dekat(inv.global_position.y, 40.0),
-		"MP3: server _perabot_putar pusing perabot 90° dan posisi baharu")
-	_semak(not kesan_putar.is_empty() and int(kesan_putar.get("rot", -1)) == 90
-		and _dekat(float(kesan_putar.get("x_lama", 0.0)), 72.0)
-		and _dekat(float(kesan_putar.get("x", 0.0)), 80.0),
-		"MP4: server siar kesan perabot_putar dengan rot dan posisi lama/baharu")
+	_semak(JADUAL.rotasi_nod(inv) == 0
+		and inv.global_position.distance_to(Vector2(72.0, 48.0)) <= 0.01,
+		"MP3: server abaikan putaran perabot siap (rot 0, posisi kekal)")
+	_semak(kesan_putar.is_empty(),
+		"MP4: tiada kesan perabot_putar disiar selepas siap")
 	inv.queue_free()
 	await _tunggu_frame(2)
 	srv.queue_free()
 	await _tunggu_frame(1)
 
-	# Klien: _main_kesan_*_bina guna rot, _main_kesan_perabot_putar pusing.
+	# Klien: _main_kesan_*_bina guna rot; _main_kesan_perabot_putar diabaikan.
 	var mw := Node2D.new()
 	mw.set_script(MultiplayerWorldRef)
 	add_child(mw)
@@ -895,10 +813,10 @@ func _uji_mp() -> void:
 		mw.call("_main_kesan_perabot_putar", {"x_lama": 300.0, "y_lama": 120.0,
 			"x": 312.0, "y": 112.0, "rot": 180})
 		await _tunggu_frame(2)
-		_semak(JADUAL.rotasi_nod(klien_solar) == 180
-			and _dekat(klien_solar.global_position.x, 312.0)
-			and _dekat(klien_solar.global_position.y, 112.0),
-			"MP7: klien _main_kesan_perabot_putar guna posisi dan rot 180")
+		_semak(JADUAL.rotasi_nod(klien_solar) == 90
+			and _dekat(klien_solar.global_position.x, 300.0)
+			and _dekat(klien_solar.global_position.y, 120.0),
+			"MP7: klien abaikan kesan putaran selepas siap (rot/posisi kekal)")
 		klien_solar.queue_free()
 	if klien_turret != null:
 		klien_turret.queue_free()

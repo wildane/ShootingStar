@@ -324,6 +324,18 @@ static func sedia_actual(nod: Node2D) -> void:
 	if not nod.has_meta("rotasi"):
 		nod.set_meta("rotasi", rotasi_normal(int(round(rad_to_deg(nod.rotation)))))
 
+## Pasang bentuk grid/trigger pada perabot pemilik yang memiliki menu ini.
+## Neutral dan preview diabaikan. Tiada UI ditambah.
+static func pasang_pada_pemilik(menu: Node) -> void:
+	if menu == null or not is_instance_valid(menu):
+		return
+	var nod: Node = menu
+	while nod != null:
+		if nod is Node2D and not kunci_actual_daripada_nod(nod).is_empty():
+			sedia_actual(nod as Node2D)
+			return
+		nod = nod.get_parent()
+
 static func sedia_preview(p: Node2D) -> void:
 	var kunci := kunci_daripada_nod(p)
 	if kunci.is_empty():

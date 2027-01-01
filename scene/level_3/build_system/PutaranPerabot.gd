@@ -6,7 +6,7 @@ extends RefCounted
 
 const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
 
-## Dipanggil daripada TemaPerabot.pasang untuk setiap menu perabot.
+## Hook bentuk sahaja (tiada butang Rotate pada kad perabot siap).
 static func pasang_pada_menu(menu: Node) -> void:
 	if menu == null or not is_instance_valid(menu):
 		return
@@ -14,32 +14,6 @@ static func pasang_pada_menu(menu: Node) -> void:
 	if pemilik == null:
 		return
 	JADUAL.sedia_actual(pemilik)
-	if menu.find_child("ButtonRotate", true, false) != null:
-		return
-	var rujuk: Button = null
-	for nama in ["ButtonTutup", "ButtonDemolish", "ButangTutup", "ButangDemolish"]:
-		var calon = menu.find_child(nama, true, false)
-		if calon is Button:
-			rujuk = calon as Button
-			break
-	if rujuk == null or not (rujuk.get_parent() is HBoxContainer):
-		# Sesetengah menu (contoh Space Factory) bina butang selepas tema
-		# dipasang. Cuba sekali lagi pada bingkai seterusnya.
-		if menu.is_inside_tree() and not menu.has_meta("_putar_tunggu"):
-			menu.set_meta("_putar_tunggu", true)
-			menu.get_tree().process_frame.connect(func():
-				if is_instance_valid(menu):
-					pasang_pada_menu(menu)
-			, CONNECT_ONE_SHOT)
-		return
-	var butang := Button.new()
-	butang.name = "ButtonRotate"
-	butang.text = "Rotate"
-	butang.focus_mode = Control.FOCUS_NONE
-	butang.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	butang.custom_minimum_size = Vector2(0.0, rujuk.custom_minimum_size.y if rujuk.custom_minimum_size.y > 0.0 else 24.0)
-	butang.pressed.connect(func(): cuba_putar(pemilik))
-	rujuk.get_parent().add_child(butang)
 
 static func _cari_pemilik(menu: Node) -> Node2D:
 	var nod: Node = menu
@@ -49,28 +23,9 @@ static func _cari_pemilik(menu: Node) -> Node2D:
 		nod = nod.get_parent()
 	return null
 
-static func cuba_putar(nod: Node2D) -> bool:
-	if nod == null or not is_instance_valid(nod) or not nod.is_inside_tree():
-		return false
-	var lama := JADUAL.rotasi_nod(nod)
-	var baru := JADUAL.rotasi_normal(lama + 90)
-	var semak: Dictionary = JADUAL.semak_putaran(nod, baru)
-	if not bool(semak.get("boleh", false)):
-		papar_notis(nod, str(semak.get("sebab", "Can't rotate here.")))
-		return false
-	var pos_baru: Vector2 = semak.get("posisi", nod.global_position)
-	if _mp_klien():
-		# Klien MP: hantar permintaan; server sahkan dan sebar ke semua klien.
-		var nm = nod.get_node_or_null("/root/NetworkManager")
-		if nm != null:
-			nm.call("send", {"type": "perabot_putar", "x": nod.global_position.x, "y": nod.global_position.y, "rot": baru})
-		return true
-	nod.global_position = pos_baru
-	JADUAL.guna_putaran(nod, baru)
-	if nod.has_node("SaveComponent"):
-		nod.get_node("SaveComponent").set_meta("kotor", true)
-	_punca_dikemas(nod)
-	return true
+## Putaran selepas perabot siap tidak dibenarkan lagi.
+static func cuba_putar(_nod: Node2D) -> bool:
+	return false
 
 static func _mp_klien() -> bool:
 	var pokok := Engine.get_main_loop() as SceneTree

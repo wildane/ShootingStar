@@ -12,10 +12,11 @@ static func pasang(menu: Control) -> void:
 	menu.theme = bina_tema()
 	# Semua panel UI berkongsi satu lapisan teratas yang sama.
 	LapisanPanelUI.daftar_panel(menu)
-	# Menu perabot siap mendapat butang Rotate + bentuk footprint grid.
-	var skrip_putar = load("res://scene/level_3/build_system/PutaranPerabot.gd")
-	if skrip_putar != null:
-		skrip_putar.pasang_pada_menu(menu)
+	# Guna bentuk footprint/trigger grid untuk perabot PEMILIK siap sahaja.
+	# Kad maklumat kekal UI asal: tiada butang Rotate atau Demolish baharu.
+	var skrip_jadual = load("res://scene/level_3/build_system/JadualPerabot.gd")
+	if skrip_jadual != null:
+		skrip_jadual.pasang_pada_pemilik(menu)
 
 static func bina_tema() -> Theme:
 	var tema := Theme.new()

@@ -190,29 +190,7 @@ func _kemas_keadaan_putar(pos_lama: Vector2, pos_baru: Vector2, rot: int) -> voi
 			if has_method(nama_simpan):
 				call(nama_simpan)
 
-func _perabot_putar(id: int, data: Dictionary) -> void:
-	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-	var rot := int(data.get("rot", -1))
-	var nod := _cari_perabot_putar(pos)
-	if nod == null:
-		_hantar(id, {"type": "ralat", "mesej": "Object not found."})
-		return
-	if not nod.has_meta("perabot_actual") or not nod.has_meta("perabot_kunci"):
-		JADUAL.sedia_actual(nod)
-	if rot < 0:
-		rot = JADUAL.rotasi_nod(nod) + 90
-	var semak: Dictionary = JADUAL.semak_putaran(nod, rot)
-	if not bool(semak.get("boleh", false)):
-		_hantar(id, {"type": "ralat", "mesej": str(semak.get("sebab", "Can't rotate."))})
-		return
-	var pos_lama := nod.global_position
-	var pos_baru: Vector2 = semak.get("posisi", pos_lama)
-	var rot_baru := int(semak.get("rot", rot))
-	nod.global_position = pos_baru
-	JADUAL.guna_putaran(nod, rot_baru)
-	_kemas_keadaan_putar(pos_lama, pos_baru, rot_baru)
-	_simpan_inverter()
-	for kid in _klien.keys():
-		var cid := int(kid)
-		if _klien[cid].get("siap", false):
-			_hantar(cid, {"type": "kesan", "kesan": "perabot_putar", "x": pos_baru.x, "y": pos_baru.y, "x_lama": pos_lama.x, "y_lama": pos_lama.y, "rot": rot_baru})
+func _perabot_putar(_id: int, _data: Dictionary) -> void:
+	# Rotation hanya disimpan semasa placement; perabot siap tidak boleh diputar.
+	return
+

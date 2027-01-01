@@ -6624,27 +6624,9 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 				"rot": int(_fa.get("rot", 0)),
 			})
 
-func _main_kesan_perabot_putar(data: Dictionary) -> void:
-	var pos_lama := Vector2(float(data.get("x_lama", data.get("x", 0.0))), float(data.get("y_lama", data.get("y", 0.0))))
-	var pos_baru := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
-	var rot := int(data.get("rot", 0))
-	var kumpulan := ["Furniture", "PowerInverter", "StesenCas", "Smelter", "Kitchen", "SolarModule", "Storage", "Turret", "ResearchTable", "SpaceFactory", "UpgradeStation"]
-	var nod: Node2D = null
-	var jarak_terbaik := 9.0
-	for nama in kumpulan:
-		for n in get_tree().get_nodes_in_group(nama):
-			if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
-				continue
-			var jarak := (n as Node2D).global_position.distance_to(pos_lama)
-			if jarak <= jarak_terbaik:
-				jarak_terbaik = jarak
-				nod = n as Node2D
-	if nod == null:
-		return
-	nod.global_position = pos_baru
-	JADUAL.guna_putaran(nod, rot)
-	if nod.has_method("imbas_menggunakan_skala_inspector"):
-		nod.call("imbas_menggunakan_skala_inspector")
+func _main_kesan_perabot_putar(_data: Dictionary) -> void:
+	# Perabot siap tidak boleh diputar; kesan lama diabaikan.
+	return
 
 func _main_kesan_smelter_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
