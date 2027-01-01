@@ -113,6 +113,26 @@ func _tutup_home(grid: Node2D) -> Button:
 		rumah.button_pressed = false
 	return rumah
 
+func _klik_kanan(pos_skrin: Vector2) -> void:
+	var tekan := InputEventMouseButton.new()
+	tekan.button_index = MOUSE_BUTTON_RIGHT
+	tekan.position = pos_skrin
+	tekan.global_position = pos_skrin
+	tekan.pressed = true
+	tekan.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	tekan.device = 0
+	get_viewport().push_input(tekan, true)
+	await get_tree().process_frame
+	var lepas := InputEventMouseButton.new()
+	lepas.button_index = MOUSE_BUTTON_RIGHT
+	lepas.position = pos_skrin
+	lepas.global_position = pos_skrin
+	lepas.pressed = false
+	lepas.button_mask = 0
+	lepas.device = 0
+	get_viewport().push_input(lepas, true)
+	await get_tree().process_frame
+
 func _home_bersih(grid: Node2D, nama: String) -> bool:
 	var rumah: Button = grid.get("_butang_rumah") as Button
 	var pilihan_ok := true
@@ -142,6 +162,7 @@ func _jalan() -> void:
 	await _uji_sp_jarak_build_repair_demolish()
 	await _uji_sp_progress_tidak_kunci_repair_lain()
 	await _uji_sp_mati_respawn()
+	await _uji_sp_klik_kanan_batal()
 	await _uji_server_mp()
 	print("LULUS=%s" % lulus)
 	await _tunggu_frame()
@@ -399,6 +420,91 @@ func _uji_sp_mati_respawn() -> void:
 		"X4: selepas respawn Repair boleh dipilih semula")
 	_tutup_home(grid)
 	_home_bersih(grid, "X5")
+	s["root"].queue_free()
+	await _tunggu_frame()
+
+# ==========================================================
+# SP: klik kanan PC batal dan tutup mod bina Home
+# ==========================================================
+func _uji_sp_klik_kanan_batal() -> void:
+	var s: Dictionary = await _sediakan_sp()
+	var grid: Node2D = s["grid"]
+	var pemain: Node2D = s["pemain"]
+	var rumah: Button = grid.get("_butang_rumah") as Button
+	var kumpulan: Control = grid.get("_kumpulan") as Control
+	var label: Label = grid.get("_label_status") as Label
+	var pusat: Vector2 = get_viewport().get_visible_rect().size * 0.5
+	# UI lain sebagai pemerhati: klik kanan mod Home tidak boleh menekannya.
+	var lapis := CanvasLayer.new()
+	add_child(lapis)
+	var probe := Button.new()
+	probe.text = "Probe"
+	probe.position = Vector2(320, 240)
+	probe.size = Vector2(80, 30)
+	var probe_tekan := [0]
+	probe.pressed.connect(func(): probe_tekan[0] += 1)
+	lapis.add_child(probe)
+	await _tunggu_frame(2)
+
+	# Setiap jenis placement Home (Floor/Wall/Door/Erase/Repair) dibatalkan
+	# sepenuhnya oleh klik kanan, termasuk hantu preview dan panel pilihan.
+	for jenis in [0, 1, 2, 3, 4]:
+		_buka_home(grid)
+		grid.call("_pilih", jenis)
+		grid.set("_hantu", Vector2i(3, 3))
+		grid.set("_ada_hantu", true)
+		grid.set("_jari", 2)
+		await _tunggu_frame(1)
+		var aktif_awal: bool = int(grid.get("_mod")) == jenis \
+			and bool(GRID_SCRIPT.mod_aktif) and bool(grid.get("_buka"))
+		_semak(aktif_awal, "KC%d: mod Home %s aktif dengan preview sebelum klik kanan" % [jenis, GRID_SCRIPT.NAMA_JENIS[jenis]])
+		await _klik_kanan(pusat)
+		_semak(bool(grid.get("_label_status").text == ""),
+			"KC%d: status preview Home dikosongkan selepas klik kanan" % jenis)
+		_home_bersih(grid, "KC%d klik kanan batal %s" % [jenis, GRID_SCRIPT.NAMA_JENIS[jenis]])
+		await get_tree().create_timer(0.25).timeout
+		_semak(not kumpulan.visible and not rumah.button_pressed,
+			"KC%d: panel pilihan Home tersembunyi dan butang Home dilepas" % jenis)
+		_semak(is_instance_valid(probe) and probe.visible and probe_tekan[0] == 0,
+			"KC%d: klik kanan tidak mengganggu butang UI lain" % jenis)
+
+	# Klik kanan semasa panel Home terbuka tetapi belum pilih jenis: tutup panel.
+	_buka_home(grid)
+	_semak(bool(grid.get("_buka")) and int(grid.get("_mod")) == -1,
+		"KC6: panel Home dibuka tanpa jenis dipilih")
+	await _klik_kanan(pusat)
+	await get_tree().create_timer(0.25).timeout
+	_home_bersih(grid, "KC6 klik kanan tutup panel Home")
+	_semak(not kumpulan.visible, "KC7: panel Home tertutup selepas klik kanan")
+
+	# Selepas batal, masuk semula mod Home dan bina normal masih berjalan.
+	_buka_home(grid)
+	grid.call("_pilih", 0) # Floor
+	var gf := Vector2i(8, 8)
+	pemain.global_position = _tengah(grid, gf)
+	_semak(int(grid.get("_mod")) == 0 and bool(GRID_SCRIPT.mod_aktif),
+		"KC8: boleh masuk semula mod Home dan pilih Floor selepas klik kanan")
+	_semak(bool(grid.call("letak", gf)), "KC9: plan Floor dibuat selepas masuk semula")
+	_tick(grid, 0.5, 3)
+	_semak(_tile_jenis(grid, gf) == 0, "KC10: Floor siap dibina seperti biasa")
+	grid.call("_pilih", 1) # Wall
+	_semak(bool(grid.call("letak", gf)), "KC11: plan Wall di atas Floor dibuat")
+	_tick(grid, 0.5, 3)
+	_semak(_tile_jenis(grid, gf) == 1, "KC12: Wall siap dibina seperti biasa")
+	# Klik kanan lagi selepas build masih boleh menutup mod dengan bersih.
+	grid.set("_ada_hantu", true)
+	await _klik_kanan(pusat)
+	await get_tree().create_timer(0.25).timeout
+	_home_bersih(grid, "KC13 klik kanan selepas build")
+	_semak(not kumpulan.visible and probe_tekan[0] == 0,
+		"KC14: panel tertutup dan UI lain masih tidak terganggu")
+
+	# Klik kanan bila Home tidak aktif tidak menjejaskan UI lain.
+	await _klik_kanan(probe.global_position + probe.size * 0.5)
+	_semak(is_instance_valid(probe) and probe.visible and probe_tekan[0] == 0
+		and not bool(grid.get("_buka")) and int(grid.get("_mod")) == -1,
+		"KC15: klik kanan tanpa mod Home tidak mengganggu UI lain")
+	lapis.queue_free()
 	s["root"].queue_free()
 	await _tunggu_frame()
 

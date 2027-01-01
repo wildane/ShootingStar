@@ -561,6 +561,14 @@ func _kemas_butang_batal_baiki() -> void:
 func _input(event: InputEvent) -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
+	# PC: klik kanan batal dan tutup mod bina Home sepenuhnya, sama seperti
+	# klik kanan membatalkan preview perabot dalam BuildManager.
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_RIGHT:
+		if _buka or _mod >= 0:
+			_batal()
+			get_viewport().set_input_as_handled()
+		return
 	if not _buka or _dalam_kapal_bina():
 		return
 	var pos := Vector2.ZERO
