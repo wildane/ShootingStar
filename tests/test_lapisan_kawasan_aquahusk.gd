@@ -669,9 +669,9 @@ func _jalan() -> void:
 		if anak_tangga is Sprite2D and anak_tangga != sprite_turun:
 			ada_sprite_lain = true
 	_semak(tex_trap != null and tex_trap.resource_path.ends_with("trapdoor_bumbung.webp") \
-			and saiz_papar.distance_to(Vector2(44.0, 44.0)) <= 0.01 \
+			and saiz_papar.distance_to(Vector2(16.0, 16.0)) <= 0.01 \
 			and sprite_turun.position == Vector2.ZERO and not ada_sprite_lain,
-		"N4b: trapdoor_bumbung.webp 44x44 di trigger TanggaBumbung, tiada visual lama bertindih")
+		"N4b: trapdoor_bumbung.webp 16x16 di trigger TanggaBumbung, tiada visual lama bertindih")
 	_pemain.tetapkan_id_lapisan_kawasan(1)
 	tangga_bumbung.call("_process", 0.016)
 	tangga_bawah.call("_process", 0.016)
@@ -687,10 +687,12 @@ func _jalan() -> void:
 	var pusat_cage_x: float = tangga_bawah.position.x + sprite_naik.position.x
 	var tepi_bracket_x: float = pusat_cage_x + saiz_cage_papar.x * (495.0 / 512.0 - 0.5)
 	_semak(tex_cage != null and tex_cage.resource_path.ends_with("tangga_cage_bawah.webp") \
-			and saiz_cage_papar.x >= 60.0 and saiz_cage_papar.x <= 70.0 \
+			and saiz_cage_papar.x >= 15.0 and saiz_cage_papar.x <= 17.0 \
+			and saiz_cage_papar.y >= 15.0 and saiz_cage_papar.y <= 17.0 \
+			and absf(saiz_cage_papar.x - saiz_cage_papar.y) <= 0.01 \
 			and absf(tepi_bracket_x - 321.25) <= 2.0 and not ada_sprite_cage_lain,
-		"N5b: tangga_cage_bawah.webp %.0fpx, bracket rapat dinding kanan (x~%.1f), tiada sprite lama" \
-			% [saiz_cage_papar.x, tepi_bracket_x])
+		"N5b: tangga_cage_bawah.webp %.1fx%.1fpx (nisbah aset), bracket rapat dinding kanan (x~%.1f), tiada sprite lama" \
+			% [saiz_cage_papar.x, saiz_cage_papar.y, tepi_bracket_x])
 	_aqua.call("_kemas_kini", 0.05)
 	var cahaya = _aqua.get("lampu_tangga")
 	var cahaya_ok: bool = cahaya != null and is_instance_valid(cahaya) and cahaya is PointLight2D

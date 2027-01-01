@@ -17,15 +17,14 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 @export var jarak_interaksi: float = 42.0
 
 const TRAPDOOR_BUMBUNG: Texture2D = preload("res://scene/Area/TheAquaHusk/trapdoor_bumbung.webp")
-## Saiz paparan trapdoor bumbung sama dengan bentuk trigger TanggaBumbung
-## (RectangleShape2D_tangga 44x44).
-const TRAPDOOR_SAIZ: Vector2 = Vector2(44.0, 44.0)
+## Saiz paparan trapdoor bumbung (visual sahaja; trigger kekal 44x44).
+const TRAPDOOR_SAIZ: Vector2 = Vector2(16.0, 16.0)
 const TANGGA_CAGE: Texture2D = preload("res://scene/Area/TheAquaHusk/tangga_cage_bawah.webp")
-## Lebar paparan cage tangga bawah (kandungan lukisan ~60 px; kanvas 68 px).
-const TANGGA_CAGE_LEBAR: float = 68.0
-## Pusat sprite dianjak ke kiri dari trigger supaya bracket kanan asset duduk
+## Paparan cage tangga bawah muat dalam kotak 16x16 px, nisbah aset dikekalkan.
+const TANGGA_CAGE_LEBAR: float = 16.0
+## Pusat sprite dianjak ke kanan dari trigger supaya bracket kanan asset duduk
 ## rapat pada dinding kanan dalam lantai bawah (x~321).
-const TANGGA_CAGE_OFFSET: Vector2 = Vector2(-13.5, 0.0)
+const TANGGA_CAGE_OFFSET: Vector2 = Vector2(10.8, 0.0)
 
 const MASA_GERAK_MULUT: float = 0.15
 const MASA_FADE: float = 0.2
@@ -62,9 +61,8 @@ func _ready() -> void:
 
 
 func _bina_visual() -> void:
-	# "turun" = trapdoor pandangan atas di bukaan tangga bumbung, saiz dan
-	# posisi ikut trigger TanggaBumbung (44x44). "naik" = tangga besi berdiri
-	# di lantai bawah, rapat pada dinding kanan.
+	# "turun" = trapdoor pandangan atas 16x16 di tengah trigger TanggaBumbung.
+	# "naik" = cage tangga pandangan atas 16x16, bracket rapat dinding kanan.
 	_sprite = Sprite2D.new()
 	_sprite.name = "SpriteTangga"
 	if aksi == "turun":
