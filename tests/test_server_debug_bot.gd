@@ -5,7 +5,7 @@ extends "res://server/server.gd"
 ## - mod debug bot: kebal, vital penuh, durability tidak turun
 ## - pemain biasa tidak terjejas; debug off kembali normal
 ## - semakan jarak sentuh server untuk mining NPC (anti ghost mine)
-## - sanitasi & penghantaran Bot Path ke klien pemain, toggle on/off
+## - sanitasi & penghantaran Bot Path ke klien pemain, default off dan toggle on/off
 
 const BentukRef := preload("res://scene/meteorite/bentuk_lombong.gd")
 
@@ -76,6 +76,24 @@ func _jalan() -> void:
 	_klien[2]["email"] = "npc.pesa@shootingstar.test"
 	_semak(_klien_ialah_bot(2), "S2: pengenalan bot ikut email npc.pesa@shootingstar.test")
 	_klien.erase(2)
+	_semak(not _debug_bot_path_global, "S2a: Bot Path global default off")
+	var id_seterusnya_asal := _id_seterusnya
+	_id_seterusnya = 5000
+	var id_baharu := _cipta_klien("ws", null, 0)
+	_semak(_klien.has(id_baharu) and not bool(_klien[id_baharu].get("bot_path", true))
+		and bool(_klien[id_baharu].get("debug_bot", false)),
+		"S2c: rekod klien baharu Bot Path off, Bot Debug kekal on")
+	_klien.erase(id_baharu)
+	var ws_minta := WS_Palsu.new()
+	var id_minta := _cipta_klien("ws", ws_minta, 0)
+	_klien[id_minta].erase("bot_path")
+	_mesej_masuk(id_minta, JSON.stringify({"type": "debug_minta"}))
+	var d_minta = JSON.parse_string(str(ws_minta.dihantar[ws_minta.dihantar.size() - 1])) if not ws_minta.dihantar.is_empty() else {}
+	_semak(typeof(d_minta) == TYPE_DICTIONARY
+		and not bool((d_minta as Dictionary).get("bot_path", true)),
+		"S2d: debug_minta tanpa bot_path kekal off")
+	_klien.erase(id_minta)
+	_id_seterusnya = id_seterusnya_asal
 
 	# Mod debug bot default on, kemudian toggle on kekal menghantar state.
 	_semak(_debug_bot_aktif and _klien_debug_bot(900001),
@@ -156,9 +174,12 @@ func _jalan() -> void:
 	_semak(_bot_dalam_jidar_lombong(1, met), "S16: pemain biasa tidak disekat semakan NPC")
 	met.queue_free()
 
-	# Bot Path: forwarding, sanitasi dan toggle.
+	# Bot Path: default off kekal sehingga klien pemain hidupkan.
 	_klien[900001]["pos"] = Vector2.ZERO
 	_ws_player.dihantar.clear()
+	_semak(not _debug_bot_path_global, "S16b: Bot Path kekal off sebelum ditogol klien")
+	_debug_kemas_path_aktif()
+	_semak(_debug_bot_path_global, "S16c: Bot Path on bila klien hidupkan")
 	var data_path := {
 		"fasa": "CROSS", "fasa_bot": "storage",
 		"waypoint": [[1.0, 2.0], [3.0, 4.0]],

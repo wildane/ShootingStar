@@ -38,8 +38,8 @@ signal debug_teleport_diterima(pos, state)
 signal debug_bot_server_update(aktif)
 signal debug_path_server_update(aktif)
 
-## Debug Bot Path (paparan klien, default on) dan mod debug bot (default on).
-var bot_path_aktif: bool = true
+## Debug Bot Path (paparan klien, default off) dan mod debug bot (default on).
+var bot_path_aktif: bool = false
 var bot_debug_aktif: bool = true
 var bot_modul_aktif: String = "auto"
 const MODUL_DEBUG_SAH: Array = ["auto", "mine", "energi", "craft", "storage", "pulih", "hunger", "thirsty", "overweight"]
@@ -1112,7 +1112,7 @@ func _process(_delta):
 				bot_debug_aktif = aktif_bot
 				debug_bot_server_update.emit(aktif_bot)
 			elif str(data.get("type", "")) == "debug_path_set":
-				var aktif_path := bool(data.get("aktif", true))
+				var aktif_path := bool(data.get("aktif", false))
 				bot_path_aktif = aktif_path
 				debug_path_server_update.emit(aktif_path)
 			elif str(data.get("type", "")) == "debug_modul_set":
@@ -1124,11 +1124,14 @@ func _process(_delta):
 				debug_state_update.emit({"bot_path": bot_path_aktif, "bot_debug": bot_debug_aktif, "bot_modul": bot_modul_aktif})
 			elif str(data.get("type", "")) == "debug_state":
 				if data.has("bot_path"):
-					var bp_on := bool(data.get("bot_path", true))
+					var bp_on := bool(data.get("bot_path", false))
+					var bp_berubah := bp_on != bot_path_aktif
+					bot_path_aktif = bp_on
 					if not bp_on:
 						bot_path_terakhir = {}
 						bot_path_update.emit({})
-					bot_path_aktif = bp_on
+					if bp_berubah:
+						debug_path_server_update.emit(bp_on)
 				if data.has("bot_debug"):
 					bot_debug_aktif = bool(data.get("bot_debug", false))
 				if data.has("bot_modul"):

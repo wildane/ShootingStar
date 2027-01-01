@@ -1175,7 +1175,7 @@ func _simpan_karakter_kotor(delta: float) -> void:
 
 # ---- DEBUG BOT: mod debug NPC, paparan Bot Path, teleport ----
 var _debug_bot_aktif: bool = true
-var _debug_bot_path_global: bool = true
+var _debug_bot_path_global: bool = false
 var _debug_bot_path_masa: Dictionary = {}
 var _debug_modul_aktif: String = "auto"
 const DEBUG_MODUL_SAH: Array = ["auto", "mine", "energi", "craft", "storage", "pulih", "hunger", "thirsty", "overweight"]
@@ -1241,7 +1241,7 @@ func _debug_kemas_path_aktif() -> void:
 		var k = _klien[id]
 		if not bool(k.get("siap", false)) or bool(k.get("putus", false)):
 			continue
-		if bool(k.get("bot_path", true)):
+		if bool(k.get("bot_path", false)):
 			ada = true
 			break
 	if ada != _debug_bot_path_global:
@@ -1267,7 +1267,7 @@ func _debug_set_modul_aktif(modul: String) -> void:
 	_debug_hantar_modul_ke_bot(m)
 	for id in _klien.keys():
 		if not _klien_ialah_bot(int(id)) and bool(_klien[int(id)].get("siap", false)):
-			_hantar(int(id), {"type": "debug_state", "bot_debug": _debug_bot_aktif, "bot_modul": _debug_modul_aktif, "bot_path": bool(_klien[int(id)].get("bot_path", true))})
+			_hantar(int(id), {"type": "debug_state", "bot_debug": _debug_bot_aktif, "bot_modul": _debug_modul_aktif, "bot_path": bool(_klien[int(id)].get("bot_path", false))})
 
 func _debug_set_bot_aktif(aktif: bool) -> void:
 	_debug_bot_aktif = aktif
@@ -1302,7 +1302,7 @@ func _debug_set_bot_aktif(aktif: bool) -> void:
 				vital_update_bot_server(id_bot, v)
 	for id in _klien.keys():
 		if not _klien_ialah_bot(int(id)) and bool(_klien[id].get("siap", false)):
-			_hantar(int(id), {"type": "debug_state", "bot_debug": aktif, "bot_modul": _debug_modul_aktif, "bot_path": bool(_klien[id].get("bot_path", true))})
+			_hantar(int(id), {"type": "debug_state", "bot_debug": aktif, "bot_modul": _debug_modul_aktif, "bot_path": bool(_klien[id].get("bot_path", false))})
 
 func vital_update_bot_server(id_bot: int, v: Dictionary) -> void:
 	if not _klien.has(id_bot) or not bool(_klien[id_bot].get("siap", false)):
@@ -1466,7 +1466,7 @@ func _debug_terima_bot_path(id: int, raw) -> void:
 		var k = _klien[id_lain]
 		if _klien_ialah_bot(int(id_lain)) or not bool(k.get("siap", false)) or bool(k.get("putus", false)):
 			continue
-		if not bool(k.get("bot_path", true)):
+		if not bool(k.get("bot_path", false)):
 			continue
 		_hantar(int(id_lain), mesej)
 

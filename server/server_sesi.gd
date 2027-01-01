@@ -182,7 +182,7 @@ func _cipta_klien(jenis: String, ws = null, enet_id: int = 0) -> int:
 	_id_seterusnya += 1
 	_klien[id] = {
 		"jenis_sambungan": jenis, "ws": ws, "enet_id": enet_id,
-		"bot_path": true, "debug_bot": _debug_bot_aktif,
+		"bot_path": false, "debug_bot": _debug_bot_aktif,
 		"pos": Vector2.ZERO, "pos_dihantar": false,
 		"lokasi": Vector2.ZERO, "nama": "", "state": "base",
 		"rot": 0.0, "rot_visual": 0.0, "bergerak": false, "siap": false,
@@ -651,7 +651,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 		"debug_set":
 			if _klien.has(id) and bool(_klien[id].get("siap", false)):
 				if data.has("bot_path"):
-					_klien[id]["bot_path"] = bool(data.get("bot_path", true))
+					_klien[id]["bot_path"] = bool(data.get("bot_path", false))
 					if not _klien_ialah_bot(id):
 						_debug_kemas_path_aktif()
 				if data.has("bot_debug"):
@@ -661,7 +661,7 @@ func _mesej_masuk(id: int, teks: String) -> void:
 		"debug_minta":
 			if _klien.has(id):
 				_hantar(id, {"type": "debug_state",
-					"bot_path": bool(_klien[id].get("bot_path", true)),
+					"bot_path": bool(_klien[id].get("bot_path", false)),
 					"bot_debug": _debug_bot_aktif,
 					"bot_modul": _debug_modul_aktif})
 		"bot_path":

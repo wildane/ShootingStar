@@ -1,7 +1,7 @@
 class_name DebugPanel
 extends VBoxContainer
 
-## Halaman Debug dalam menu dalam game. Bot Path lalai ON untuk paparan IPA.
+## Halaman Debug dalam menu dalam game. Bot Path lalai OFF untuk paparan IPA.
 ## Mod debug bot lalai ON dan hanya menyentuh bot NPC di server.
 
 signal kembali

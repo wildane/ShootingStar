@@ -1,6 +1,6 @@
 extends Node
 
-## Ujian ciri debug paparan: DebugPanel default Bot Path on, toggle off/on,
+## Ujian ciri debug paparan: DebugPanel default Bot Path off, toggle on/off,
 ## BotPathOverlay simpan/bersih data ikut toggle, dan BotDebug default on.
 ## Tiada sambungan rangkaian sebenar digunakan.
 
@@ -81,14 +81,13 @@ func _ready() -> void:
 
 func _jalan() -> void:
 	await get_tree().process_frame
-	NetworkManager.bot_path_aktif = true
 	NetworkManager.bot_path_terakhir = {}
 
 	var panel := DebugPanelRef.new()
 	add_child(panel)
 	await get_tree().process_frame
-	_semak(NetworkManager.bot_path_aktif, "D1: Bot Path default on")
-	_semak(panel.butang_path.text == "On", "D2: butang Bot Path papar On")
+	_semak(not NetworkManager.bot_path_aktif, "D1: Bot Path default off")
+	_semak(panel.butang_path.text == "Off", "D2: butang Bot Path papar Off")
 	_semak(NetworkManager.bot_debug_aktif and panel.butang_debug_bot.text == "On",
 		"D3: Bot Debug default on")
 
@@ -104,7 +103,16 @@ func _jalan() -> void:
 	NetworkManager.bot_path_terakhir = contoh
 	NetworkManager.bot_path_update.emit(contoh)
 	await get_tree().process_frame
-	_semak(not overlay._data.is_empty(), "D4: overlay terima data Bot Path bila on")
+	_semak(overlay._data.is_empty() and not overlay.hud_panel.visible,
+		"D4: overlay abaikan data Bot Path bila default off")
+
+	panel._tekan_bot_path()
+	await get_tree().process_frame
+	_semak(NetworkManager.bot_path_aktif and panel.butang_path.text == "On",
+		"D4b: toggle Bot Path on dari menu")
+	NetworkManager.bot_path_update.emit(contoh)
+	await get_tree().process_frame
+	_semak(not overlay._data.is_empty(), "D4c: overlay terima data Bot Path bila on")
 
 	panel._tekan_bot_path()
 	await get_tree().process_frame
@@ -120,6 +128,9 @@ func _jalan() -> void:
 	await get_tree().process_frame
 	_semak(NetworkManager.bot_path_aktif and panel.butang_path.text == "On",
 		"D8: toggle Bot Path on semula")
+	await get_tree().process_frame
+	_semak(NetworkManager.bot_path_aktif and panel.butang_path.text == "On",
+		"D8b: Bot Path kekal on sehingga ditukar")
 	NetworkManager.bot_path_update.emit(contoh)
 	await get_tree().process_frame
 	_semak((overlay._data.get("fasa", "") as String) == "CROSS"

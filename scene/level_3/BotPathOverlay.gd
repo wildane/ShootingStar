@@ -59,7 +59,7 @@ class HudDebug extends Control:
 	const WARNA_PINTU_TENGAH_HUD := Color(1.0, 0.95, 0.35, 1.0)
 	const WARNA_PINTU_DALAM_HUD := Color(0.45, 1.0, 0.55, 1.0)
 	var data: Dictionary = {}
-	var bot_path_on: bool = true
+	var bot_path_on: bool = false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE

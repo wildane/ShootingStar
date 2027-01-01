@@ -126,8 +126,8 @@ var _guard_jarak_laluan := 0.0
 var _guard_masa_tetingkap := 0
 ## Mod debug bot (kekal collision dinding, tiada kerosakan/kelaparan/tenaga).
 var debug_bot := true
-## Debug Bot Path: hantar data laluan ke server untuk paparan klien.
-var debug_path_on := true
+## Debug Bot Path: hantar data laluan ke server untuk paparan klien (default off).
+var debug_path_on := false
 var _debug_path_kotor := false
 var _debug_path_masa_akhir := 0
 var _debug_nav: Dictionary = {}
