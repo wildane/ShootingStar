@@ -450,7 +450,7 @@ func _sedia_hidup(pertama_kali: bool) -> void:
 	# Boleh ditembak & disasarkan semula
 	_masuk_group_musuh(true)
 	set_deferred("collision_layer", 128)
-	set_deferred("collision_mask", 3)
+	set_deferred("collision_mask", LapisanRef.mask_mob_dengan_penghalang(self, 3))
 
 	if sprite:
 		sprite.visible = true

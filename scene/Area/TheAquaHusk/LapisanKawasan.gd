@@ -17,6 +17,12 @@ const GRUP_MOB_AQUA: String = "MobTheAquaHusk"
 ## Bit layer untuk ID kawasan 1..4. Layer 6 (32) ialah kawasan_dalam;
 ## layer 8 (128) sudah dipakai kumpulan mob, jadi ID 2..4 guna layer 7, 9, 10.
 const BIT_KAWASAN: Array[int] = [32, 64, 256, 512]
+## Layer 11 (bit 1024): penghalang bumbung TheAquaHusk (StaticBody2D
+## "PenghalangBumbung", liputan penuh KawasanPenuh). Hanya mob luar (ID 0)
+## memeriksa layer ini supaya tidak masuk ke bawah bumbung. Pemain dan mob
+## dalam TheAquaHusk (ID 1) tidak memeriksanya.
+const BIT_PENGHALANG_BUMBUNG: int = 1 << 10
+const GRUP_PENGHALANG_BUMBUNG: String = "PenghalangBumbungAqua"
 
 
 static func bit_untuk_id(id: int) -> int:
@@ -91,6 +97,24 @@ static func dalam_kawasan_aqua(nod: Node) -> bool:
 			return true
 		n = n.get_parent()
 	return false
+
+
+## Benar bila mob tergolong dalam TheAquaHusk (ID 1): di bawah pokok kawasan
+## atau dalam kumpulan MobTheAquaHusk.
+static func mob_dalam_kawasan_aqua(nod: Node) -> bool:
+	if nod == null or not is_instance_valid(nod):
+		return false
+	if dalam_kawasan_aqua(nod) or nod.is_in_group(GRUP_MOB_AQUA):
+		return true
+	return id_dari_nod(nod) == ID_AQUA
+
+
+## Mask mob: mob luar (ID 0) berlanggar penghalang bumbung; mob dalam
+## TheAquaHusk (ID 1) tidak. Guna untuk mask asas dan mask tembus/bebas.
+static func mask_mob_dengan_penghalang(nod: Node, mask: int) -> int:
+	if mob_dalam_kawasan_aqua(nod):
+		return mask & ~BIT_PENGHALANG_BUMBUNG
+	return mask | BIT_PENGHALANG_BUMBUNG
 
 
 ## ID lapisan kawasan klien di server; -1 bila tiada (ujian lama).

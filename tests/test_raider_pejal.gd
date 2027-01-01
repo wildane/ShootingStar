@@ -12,6 +12,7 @@ extends Node2D
 const RAIDER := preload("res://scene/Mob/HuskLurkerRaider/HuskLurkerRaider.tscn")
 const KAPAL := preload("res://scene/level_3/build_system/Spaceship/SpaceshipActual.tscn")
 const KAPAL_LOMBONG := preload("res://scene/level_3/build_system/Spaceship/MiningShipActual.tscn")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 var lulus: bool = true
 
@@ -93,8 +94,11 @@ func _uji_kapal_pejal(scene: PackedScene, nama: String, akar: Node2D) -> void:
 		"%s: raider sudah selesai teleport" % nama)
 	_semak(ph is StaticBody2D and (ph as StaticBody2D).collision_layer == 16,
 		"%s: penghalang pejal raider aktif selepas teleport (lapisan 16)" % nama)
-	_semak(raider.collision_layer == 128 and raider.collision_mask == 11,
-		"%s: badan raider pulih ke lapisan 128 / mask 11" % nama)
+	# Raider ialah mob luar (ID 0): mask asal 11 + bit penghalang bumbung
+	# TheAquaHusk (1024) supaya tidak boleh masuk ke bawah bumbung.
+	_semak(raider.collision_layer == 128
+			and raider.collision_mask == (11 | LapisanRef.BIT_PENGHALANG_BUMBUNG),
+		"%s: badan raider pulih ke lapisan 128 / mask 11 + bit penghalang bumbung (1024)" % nama)
 
 	var kapal: CharacterBody2D = _buat_kapal(scene, akar, Vector2(0.0, -500.0))
 	await get_tree().physics_frame

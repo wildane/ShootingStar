@@ -131,10 +131,12 @@ func _jalan() -> void:
 	_semak(badan != null and not _dinding_kena(badan, titik_dalam, MASK_PEMAIN_LUAR),
 		"dinding dalam tidak menyekat pemain ID 0 (mask 154)")
 
-	# 3) Husk masih melekat dan kekal pegun pada dinding TheAquaHusk sebenar.
+	# 3) Husk dalam TheAquaHusk (ID 1) masih melekat dan kekal pegun pada
+	# dinding TheAquaHusk sebenar. Husk dijadikan anak aqua supaya tergolong
+	# ID 1 (kawasan dalam); mob luar ID 0 dihalang penghalang bumbung.
 	var pemain := _buat_pemain_jauh()
 	var husk: CharacterBody2D = HUSK.instantiate() as CharacterBody2D
-	add_child(husk)
+	aqua.add_child(husk)
 	husk.global_position = OFFSET_DUNIA + Vector2(-90.0, 560.0)
 	husk.zona_batas = Rect2(-9000.0, -9000.0, 18000.0, 18000.0)
 	husk.pintu_masuk = Vector2(0.0, 99999.0)

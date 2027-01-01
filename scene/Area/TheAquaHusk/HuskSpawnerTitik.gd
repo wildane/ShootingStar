@@ -2,6 +2,7 @@
 extends Area2D
 
 const AnimasiMasukRef := preload("res://scene/kesan/AnimasiMasuk.gd")
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 
 ## Spawner husk berasaskan titik tetap Marker2D.
 ## Hanya mengurus titik Marker2D, min_mobs/max_mobs, respawn_time, mob_scene
@@ -196,7 +197,10 @@ func terlalu_dekat_kumpulan(titik: Vector2, kumpulan: String, jarak_min: float) 
 
 func bertindih_dinding(titik: Vector2) -> bool:
 	_kemas_jejari_kolider()
-	return JenisMob.bertindih_benda_pejal(get_world_2d(), titik, jejari_kolider_mob)
+	# Titik spawn husk dalam berada dalam liputan penghalang bumbung; penghalang
+	# itu hanya untuk mob luar (ID 0), jadi abaikan bitnya di sini.
+	return JenisMob.bertindih_benda_pejal(get_world_2d(), titik, jejari_kolider_mob,
+		LapisanRef.BIT_PENGHALANG_BUMBUNG)
 
 ## Pilih titik Marker2D sah secara rawak tanpa ulang untuk mob hidup.
 ## Pulangkan Vector2.INF kalau tiada titik sah (jangan spawn paksa).

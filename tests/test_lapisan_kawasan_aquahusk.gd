@@ -21,6 +21,10 @@ const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const SuluhanRef := preload("res://scene/Area/TheAquaHusk/SuluhanAquaHusk.gd")
 const SasaranRef := preload("res://scene/Mob/SasaranPemain.gd")
 const FootstepRef := preload("res://scene/astro/FootstepComponent.gd")
+const EquipAuroraRef := preload("res://scene/astro/EquipAurora.gd")
+const GALAXY_SCENE := preload("res://scene/GalaxyFish/GalaxyFish.tscn")
+const PUTTER_SCENE := preload("res://scene/Mob/PutterFish/PutterFish.tscn")
+const PIRANHA_SCENE := preload("res://scene/Mob/Piranha/Piranha.tscn")
 
 const OFFSET := Vector2(-312.0, -992.0)
 const MASK_LUAR := 154
@@ -265,6 +269,97 @@ func _jalan() -> void:
 	_semak(SasaranRef.cari(get_tree(), husk_luar) == _pemain,
 		"M6: mob luar ID 0 kekal sasarkan player luar ID 0")
 	husk_luar.queue_free()
+
+	# 4b) Bug 1: player ID 0 atas bumbung kelihatan (cut-out di atas bumbung).
+	var vis := EquipAuroraRef.pastikan_visual(_pemain) as Node2D
+	var cutout := vis.get_node_or_null("CutoutVisual") as Node2D if vis != null else null
+	_semak(cutout != null, "Z1: node visual CutoutVisual wujud pada pemain")
+	_pemain.reset_lapisan_kawasan()
+	_pemain.global_position = OFFSET + Vector2(200.0, 120.0)
+	_aqua.call("_kemas_kini", 0.05)
+	if vis != null:
+		vis.call("_kemas_kini_badan")
+	var cut_kepala := cutout.get_node_or_null("CutKepala") as Sprite2D if cutout != null else null
+	_semak(_pemain.z_index == 51 and cutout != null and cutout.visible
+			and cut_kepala != null and cut_kepala.visible
+			and cutout.z_index > (bumbung as Sprite2D).z_index,
+		"Z2: player ID 0 atas bumbung -> z 51, cut-out visible & z %d > bumbung z 50" % (cutout.z_index if cutout != null else -1))
+	# ID 1 dalam: z pulih asal, cut-out bawah bumbung (12), tidak terjejas.
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
+	_aqua.call("_kemas_kini", 0.05)
+	if vis != null:
+		vis.call("_kemas_kini_badan")
+	_semak(_pemain.z_index == 10 and cutout != null and cutout.z_index == 12
+			and not (bumbung as Sprite2D).visible,
+		"Z3: player ID 1 dalam -> z player 10, cut-out z 12, bumbung tersorok")
+	_pemain.reset_lapisan_kawasan()
+	_aqua.call("_kemas_kini", 0.05)
+	if vis != null:
+		vis.call("_kemas_kini_badan")
+	_semak(_pemain.z_index == 51 and cutout != null and cutout.z_index > 50,
+		"Z4: kembali ke ID 0 atas bumbung -> cut-out naik semula di atas bumbung")
+
+	# 4c) Bug 2: penghalang bumbung menghalang mob luar sahaja.
+	var penghalang := _aqua.get_node_or_null("PenghalangBumbung") as StaticBody2D
+	_semak(penghalang != null and penghalang.collision_layer == LapisanRef.BIT_PENGHALANG_BUMBUNG
+			and penghalang.collision_mask == 0
+			and penghalang.is_in_group(LapisanRef.GRUP_PENGHALANG_BUMBUNG),
+		"B1: PenghalangBumbung pada layer 11 (1024), mask 0")
+	_semak((_pemain.collision_mask & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0
+			and (MASK_DALAM & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0,
+		"B2: mask pemain ID 0/1 tiada bit penghalang bumbung")
+	var luar_masks_ok: bool = true
+	for scene_luar in [GALAXY_SCENE, PUTTER_SCENE, PIRANHA_SCENE]:
+		var m_luar := scene_luar.instantiate() as CharacterBody2D
+		m_luar.set_physics_process(false)
+		m_luar.set_process(false)
+		add_child(m_luar)
+		m_luar.global_position = OFFSET + Vector2(1600.0, 1600.0)
+		if (m_luar.collision_mask & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0:
+			luar_masks_ok = false
+		m_luar.queue_free()
+	var husk_luar2 := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk_luar2.set_physics_process(false)
+	husk_luar2.set_process(false)
+	add_child(husk_luar2)
+	husk_luar2.global_position = OFFSET + Vector2(-200.0, 200.0)
+	if (husk_luar2.collision_mask & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0:
+		luar_masks_ok = false
+	_semak(luar_masks_ok,
+		"B3: mob luar (Husk, GalaxyFish, PutterFish, Piranha) ada bit layer penghalang bumbung")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var halang_bumbung := husk_luar2.move_and_collide(Vector2(80.0, 0.0), true)
+	_semak(halang_bumbung != null and halang_bumbung.get_collider() == penghalang,
+		"B4: husk luar tidak boleh menembusi dinding/footprint TheAquaHusk ke bawah bumbung")
+	# Mob dalam TheAquaHusk (ID 1) tiada bit penghalang dan masih bergerak.
+	var husk_dalam := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk_dalam.set_physics_process(false)
+	husk_dalam.set_process(false)
+	_aqua.add_child(husk_dalam)
+	husk_dalam.global_position = OFFSET + Vector2(300.0, 400.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_semak(husk_dalam.is_in_group(LapisanRef.GRUP_MOB_AQUA)
+			and (husk_dalam.collision_mask & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0
+			and (husk_dalam.collision_mask & 32) != 0,
+		"B5: mob dalam ID 1 tiada bit penghalang bumbung, layer dinding dalam kekal")
+	husk_dalam.global_position = OFFSET + Vector2(300.0, 400.0)
+	await get_tree().physics_frame
+	var halang_mob_dalam := husk_dalam.move_and_collide(Vector2(40.0, 0.0), true)
+	_semak(halang_mob_dalam == null,
+		"B6: mob dalam TheAquaHusk (ID 1) masih boleh bergerak dalam kawasan dalam")
+	husk_luar2.queue_free()
+	husk_dalam.queue_free()
+	await _tunggu(40)
+	await get_tree().physics_frame
+	var b7_luar: bool = JenisMob.bertindih_benda_pejal(get_world_2d(), OFFSET + Vector2(300.0, 400.0), 10.0)
+	var b7_dalam: bool = JenisMob.bertindih_benda_pejal(get_world_2d(), OFFSET + Vector2(300.0, 400.0), 10.0,
+		LapisanRef.BIT_PENGHALANG_BUMBUNG)
+	_semak(b7_luar and not b7_dalam,
+		"B7: spawn mob luar ditolak dalam footprint bumbung; spawner husk dalam tidak terjejas")
+	await _tunggu(20)
 
 	# 5) Tangga bumbung: animasi turun/naik, ID + posisi, tak berulang.
 	var tangga_bumbung := _aqua.get_node("TanggaBumbung") as Area2D

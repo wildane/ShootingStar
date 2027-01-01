@@ -154,7 +154,10 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	jenis = jenis_asal
 	hp = max_hp
-	mask_asal = collision_mask
+	# Mob luar (ID 0) juga berlanggar penghalang bumbung TheAquaHusk; mob
+	# dalam TheAquaHusk (ID 1) tidak supaya masih bergerak/merayap bebas.
+	mask_asal = LapisanRef.mask_mob_dengan_penghalang(self, collision_mask)
+	collision_mask = mask_asal
 	# Gabung dalam kedua-dua group supaya kena tembak bullet player DAN dron
 	if not is_in_group("enemy"):
 		add_to_group("enemy")
@@ -624,7 +627,7 @@ func _set_tembus(aktif: bool) -> void:
 		return
 	sedang_tembus = aktif
 	# Semasa menembus dinding, player mesti kekal menghalang: layer 1 sahaja.
-	collision_mask = 1 if aktif else mask_asal
+	collision_mask = LapisanRef.mask_mob_dengan_penghalang(self, 1) if aktif else mask_asal
 
 # Bina penghalang pejal (StaticBody2D) yang mengikut kedudukan husk.
 # Jejari sama dengan badan husk supaya kapal/pemain berhenti tepat di

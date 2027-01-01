@@ -82,6 +82,7 @@ virtual_controller/ios/enable_button_y=false
 2d_physics/layer_8="mob"
 2d_physics/layer_9="kawasan_dalam_3"
 2d_physics/layer_10="kawasan_dalam_4"
+2d_physics/layer_11="penghalang_bumbung_aqua"
 2d_physics/layer_17="bullet"
 
 [rendering]

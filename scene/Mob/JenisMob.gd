@@ -185,7 +185,10 @@ static func _jejari_bentuk_kolider(bentuk: Shape2D) -> float:
 
 ## Semak bulatan spawn terhadap semua badan pejal pada semua lapisan kecuali
 ## lapisan pemain (1) dan mob (128). Area2D tidak dikira (bukan pejal).
-static func bertindih_benda_pejal(dunia: World2D, titik: Vector2, jejari: float) -> bool:
+## tolak_mask: bit lapisan yang diabaikan (cth penghalang bumbung TheAquaHusk
+## untuk spawner husk dalam kawasan dalam).
+static func bertindih_benda_pejal(dunia: World2D, titik: Vector2, jejari: float,
+		tolak_mask: int = 0) -> bool:
 	if dunia == null:
 		return false
 	var ruang := dunia.direct_space_state
@@ -196,7 +199,7 @@ static func bertindih_benda_pejal(dunia: World2D, titik: Vector2, jejari: float)
 	var q := PhysicsShapeQueryParameters2D.new()
 	q.shape = bentuk
 	q.transform = Transform2D(0.0, titik)
-	q.collision_mask = MASK_BENDA_PEJAL_SPAWN
+	q.collision_mask = MASK_BENDA_PEJAL_SPAWN & ~tolak_mask
 	q.collide_with_bodies = true
 	q.collide_with_areas = false
 	return not ruang.intersect_shape(q, 1).is_empty()

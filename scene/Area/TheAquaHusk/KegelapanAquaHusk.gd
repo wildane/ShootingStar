@@ -445,6 +445,11 @@ func _kemas_kini(delta: float = 0.0) -> void:
 				p2d.z_index = 51
 		elif p2d.z_index == 51:
 			p2d.z_index = asal
+		# Visual cut-out (top_level, z mutlak) ikut z pemain supaya kepala
+		# kekal di atas bumbung (z 50) bila pemain ID 0 di atas bumbung.
+		var cutout := pemain.get_node_or_null("AuroraVisual/CutoutVisual")
+		if cutout != null and cutout.has_method("kemas_z_lapisan"):
+			cutout.call("kemas_z_lapisan")
 	if bumbung != null and is_instance_valid(bumbung):
 		bumbung.visible = not dalam
 	if kanvas_gelap != null and is_instance_valid(kanvas_gelap):

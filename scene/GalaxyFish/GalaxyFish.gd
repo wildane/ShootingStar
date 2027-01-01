@@ -1,5 +1,7 @@
 extends CharacterBody2D
 
+const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
+
 # --- EXPORTED CONFIGURATIONS ---
 @export_group("Movement Speeds")
 @export var wander_speed: float = 30.0       
@@ -44,6 +46,7 @@ var keadaan: JenisMob.Keadaan = JenisMob.Keadaan.TENANG
 
 func _ready() -> void:
 	jenis = jenis_asal
+	collision_mask = LapisanRef.mask_mob_dengan_penghalang(self, collision_mask)
 	_pick_random_direction()
 	global_center_position = custom_center_node.global_position if is_instance_valid(custom_center_node) else global_position
 

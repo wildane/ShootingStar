@@ -97,6 +97,19 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_bina_spr()
 
+## top_level tidak mewarisi z pemain, jadi z mutlak cut-out mesti diangkat
+## ikut z pemain. Pemain ID 0 di atas bumbung TheAquaHusk z 51 (bumbung z 50)
+## memerlukan cut-out z 53 supaya kepala tidak tertimbus bumbung. Bila pemain
+## di bawah bumbung/dalam (z asal 10), cut-out kekal Z_KEPALA (12).
+func kemas_z_lapisan() -> void:
+	var z_pemain: int = 0
+	var ibu: Node = get_parent()
+	if ibu != null and is_instance_valid(ibu):
+		var pemain: Node = ibu.get_parent()
+		if pemain is Node2D and is_instance_valid(pemain):
+			z_pemain = (pemain as Node2D).z_index
+	z_index = maxi(Z_KEPALA, z_pemain + 2)
+
 func _bina_spr() -> void:
 	if not _spr.is_empty():
 		return
@@ -150,6 +163,7 @@ func kemas_kini() -> void:
 	if pemain == null or not is_instance_valid(pemain):
 		visible = false
 		return
+	kemas_z_lapisan()
 	var sumber = ibu.call("_sumber_state", pemain)
 	if not (sumber is Sprite2D):
 		visible = false

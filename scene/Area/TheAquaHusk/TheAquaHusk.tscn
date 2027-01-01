@@ -81,6 +81,14 @@ layer_collision = 6
 collision_layer = 32
 collision_mask = 65665
 
+[node name="PenghalangBumbung" type="StaticBody2D" parent="." groups=["PenghalangBumbungAqua"]]
+collision_layer = 1024
+collision_mask = 0
+
+[node name="Bentuk" type="CollisionShape2D" parent="PenghalangBumbung"]
+position = Vector2(277, 208)
+shape = SubResource("RectangleShape2D_penuh")
+
 [node name="TitikNaik" type="Marker2D" parent="."]
 position = Vector2(240, 815)
 
