@@ -528,20 +528,21 @@ func _jalan() -> void:
 			and int(tangga_bumbung.get("_giliran")) == giliran_awal + 1,
 		"T9: kunci pendek halang tangga berulang bila berdiri atas trigger")
 
-	# 6) Pintu bawah tengah tukar ID ikut arah gerakan.
+	# 6) Pintu bawah tengah: keluar ID 1 -> ID 0 sahaja (tiada masuk dari luar).
 	var pintu := _aqua.get_node("PintuBawah") as Area2D
 	_pemain.reset_lapisan_kawasan()
 	_pemain.global_position = pintu.global_position
 	_pemain.velocity = Vector2(0.0, -30.0)
 	pintu.set("_kunci", 0.0)
 	pintu.call("_process", 0.016)
-	_semak(int(_pemain.get("id_lapisan_kawasan")) == 1 and _pemain.collision_mask == MASK_DALAM,
-		"P1: masuk pintu bawah (gerak atas) -> ID 1")
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
+		"P1: pintu bawah tidak buka akses luar; gerak atas dari luar kekal ID 0")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
 	_pemain.velocity = Vector2(0.0, 30.0)
 	pintu.set("_kunci", 0.0)
 	pintu.call("_process", 0.016)
 	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
-		"P2: keluar pintu bawah (gerak bawah) -> ID 0")
+		"P2: keluar pintu bawah (gerak bawah, ID 1) -> ID 0")
 	# 6b) Trigger pintu mesti berada di celah bukaan sebenar pintu bawah,
 	# bukan di atas kaki dinding/bumbung. Naik dari luar ke bumbung di luar
 	# celah pintu kekal ID 0; masuk ikut celah pintu tukar ID 1.
@@ -573,8 +574,15 @@ func _jalan() -> void:
 	_pemain.velocity = Vector2(0.0, -30.0)
 	pintu.set("_kunci", 0.0)
 	pintu.call("_process", 0.016)
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
+		"P7: masuk ikut celah pintu bawah dari luar (gerak atas) kekal ID 0")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = OFFSET + Vector2(267.0, 870.0)
+	_pemain.velocity = Vector2(0.0, -30.0)
+	pintu.set("_kunci", 0.0)
+	pintu.call("_process", 0.016)
 	_semak(int(_pemain.get("id_lapisan_kawasan")) == 1 and _pemain.collision_mask == MASK_DALAM,
-		"P7: masuk ikut celah pintu bawah dari luar (gerak atas) -> ID 1")
+		"P8: ID 1 bergerak atas dalam trigger pintu bawah kekal ID 1")
 
 	# 6c) Prompt tangga kelihatan ikut lapisan dan boleh disentuh pada teks.
 	_pemain.reset_lapisan_kawasan()
@@ -948,6 +956,19 @@ func _uji_server() -> void:
 	_semak(LapisanRef.server_sama_lapisan(srv, 1, mob_dalam) \
 			and not LapisanRef.server_sama_lapisan(srv, 1, mob_luar),
 		"S8: server terima klien ID 1 hanya pada mob lapisan sama")
+	# Pintu bawah keluar sahaja: masuk_bawah dari luar ditolak, keluar_bawah diterima.
+	var pintu := _aqua.get_node("PintuBawah") as Node2D
+	klien["id_lapisan_kawasan"] = 0
+	klien["pos"] = pintu.global_position
+	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "masuk_bawah"})
+	_semak(int(klien.get("id_lapisan_kawasan")) == 0 \
+			and (klien["pos"] as Vector2).distance_to(pintu.global_position) <= 1.0,
+		"S9: server tolak masuk_bawah dari luar (pintu bawah keluar sahaja)")
+	klien["id_lapisan_kawasan"] = 1
+	klien["pos"] = pintu.global_position
+	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "keluar_bawah"})
+	_semak(int(klien.get("id_lapisan_kawasan")) == 0,
+		"S10: server terima keluar_bawah di trigger (ID 1 -> ID 0)")
 	mob_luar.queue_free()
 	mob_dalam.queue_free()
 	srv.queue_free()

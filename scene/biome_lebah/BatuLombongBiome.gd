@@ -79,10 +79,16 @@ func _ready() -> void:
 
 	_bina_percikan()
 
-	body_entered.connect(_on_masuk)
-	area_entered.connect(_on_masuk)
-	body_exited.connect(_on_keluar)
-	area_exited.connect(_on_keluar)
+	if NetworkManager.mod_server:
+		# Server: sentuhan proksi pemain tidak boleh mencetuskan lombong
+		# tempatan (sama seperti meteorit).
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+	else:
+		body_entered.connect(_on_masuk)
+		area_entered.connect(_on_masuk)
+		body_exited.connect(_on_keluar)
+		area_exited.connect(_on_keluar)
 	# Batu tenang tidak perlu _process setiap bingkai; bangun bila disentuh/dipukul.
 	set_process(false)
 
@@ -128,6 +134,11 @@ func _process(delta: float) -> void:
 
 ## Semakan arah hadap + sentuh yang sedang aktif (sama seperti meteorit).
 func _kemas_kini_lombong_pemain() -> void:
+	if NetworkManager.mod_server:
+		_pemain_sentuh = null
+		if is_being_mined:
+			_henti_melombong(null)
+		return
 	var pemain := _pemain_sentuh
 	if pemain == null or not is_instance_valid(pemain):
 		_pemain_sentuh = null
@@ -255,6 +266,8 @@ func _serpihan_letup() -> void:
 
 
 func _on_masuk(target: Node2D) -> void:
+	if NetworkManager.mod_server:
+		return
 	if not _ialah_pemain(target):
 		return
 	_pemain_sentuh = target

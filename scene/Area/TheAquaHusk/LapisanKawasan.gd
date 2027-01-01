@@ -22,8 +22,8 @@ const BIT_KAWASAN: Array[int] = [32, 64, 256, 512]
 ## lorong bawah "PenutupPintuBawah". Hanya mob luar (ID 0) memeriksa layer
 ## ini supaya tidak masuk ke bawah bumbung atau ikut celah pintu bawah.
 ## Pemain (mask 154/186) dan mob dalam TheAquaHusk (ID 1) tidak
-## memeriksanya, jadi akses pemain dan laluan mob dalam ikut lorong lama
-## bawah kekal.
+## memeriksanya. Pemain luar (ID 0) tidak boleh masuk ikut pintu bawah: trigger
+## PintuBawah hanya menukar ID 1 -> ID 0 (keluar), bukan masuk.
 const BIT_PENGHALANG_BUMBUNG: int = 1 << 10
 const GRUP_PENGHALANG_BUMBUNG: String = "PenghalangBumbungAqua"
 ## Penutup pejal mulut lorong lama bawah (celah pintu bawah local x~230..304,

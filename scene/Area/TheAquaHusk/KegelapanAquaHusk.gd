@@ -298,11 +298,22 @@ func di_atas_bumbung(pos_dunia: Vector2) -> bool:
 	return kawasan_lokal.has_point(to_local(pos_dunia))
 
 
+## Benar bila titik dunia `pos_dunia` perlu dinilai dengan peraturan gelap
+## untuk pemain tempatan: dalam rect KawasanGelap ATAU pemain tempatan berada
+## dalam lapisan gelap TheAquaHusk (ID 1). Lantai bawah (termasuk koridor
+## bawah di luar rect KawasanGelap) turut gelap bila ID 1.
+func _gelap_untuk_titik(pos_dunia: Vector2) -> bool:
+	if dalam_kawasan(pos_dunia):
+		return true
+	var pemain := _pemain_tempatan()
+	return pemain != null and _dalam_gelap_pemain(pemain)
+
+
 ## Benar bila titik dunia `pos_dunia` sedang disuluh kon Flashlight pemain
 ## tempatan dalam kawasan gelap. Dipakai konsol/objek lain untuk bertukar
 ## dari gelap+kabur kepada terang+tajam tanpa logik cahaya berasingan.
 func disuluh_flashlight(pos_dunia: Vector2) -> bool:
-	if not dalam_kawasan(pos_dunia):
+	if not _gelap_untuk_titik(pos_dunia):
 		return false
 	if not lampu_menyala or _sumber_jenis == "":
 		return false
@@ -321,7 +332,7 @@ func jejari_bulatan() -> float:
 ## (`lampu_bulat`) yang mengelilingi pemain. Bulatan hanya aktif bila lampu
 ## menyala (Flashlight atau lampu Gun berfungsi); lampu habis/tiada tak dikira.
 func disuluh_bulatan(pos_dunia: Vector2) -> bool:
-	if not dalam_kawasan(pos_dunia):
+	if not _gelap_untuk_titik(pos_dunia):
 		return false
 	if not lampu_menyala or _sumber_jenis == "":
 		return false
@@ -378,7 +389,7 @@ func _poly_untuk_sumber(pemain: Node, jenis: String, tangan: String,
 ## Jika kedua-dua ada, sasaran boleh berada dalam mana-mana kon yang sah.
 func disuluh_untuk_tembakan(pos_dunia: Vector2, tangan_gun: String = "",
 		sasaran: Node = null) -> bool:
-	if not dalam_kawasan(pos_dunia):
+	if not _gelap_untuk_titik(pos_dunia):
 		return false
 	var pemain := _pemain_tempatan()
 	if pemain == null:

@@ -50,6 +50,13 @@ const WARNA_KILAT: Color = Color(1.8, 1.8, 1.8)
 @onready var sprite: Sprite2D = $Sprite2D 
 @onready var spark_vfx: CPUParticles2D = $SparkVFX 
 
+## Server multiplayer: HP meteorit hanya diubah oleh _lombong_meteorit
+## (mesej "lombong" klien), bukan oleh sentuhan proksi pemain. Sama dengan
+## SarangLebah/MayatMob: proksi dalam group Player tidak boleh mencetuskan
+## perlombongan tempatan (yang menjatuhkan item ke inventori server).
+func _mod_server() -> bool:
+	return NetworkManager.mod_server
+
 func _ready() -> void:
 	# Kumpulan ini dipakai tutorial untuk menunjuk meteor terdekat.
 	add_to_group("Meteorit")
@@ -65,11 +72,16 @@ func _ready() -> void:
 			retak.visible = false
 			_keretakan.append(retak)
 	
-	# Menyambung isyarat perlanggaran
-	body_entered.connect(_on_objek_masuk)
-	body_exited.connect(_on_objek_keluar)
-	area_entered.connect(_on_objek_masuk)
-	area_exited.connect(_on_objek_keluar)
+	# Menyambung isyarat perlanggaran (tidak pada server: elak proksi pemain
+	# mencetuskan lombong tempatan di dunia server).
+	if _mod_server():
+		set_deferred("monitoring", false)
+		set_deferred("monitorable", false)
+	else:
+		body_entered.connect(_on_objek_masuk)
+		body_exited.connect(_on_objek_keluar)
+		area_entered.connect(_on_objek_masuk)
+		area_exited.connect(_on_objek_keluar)
 	
 	if spark_vfx:
 		spark_vfx.emitting = false
@@ -243,6 +255,11 @@ func _jatuhkan_item() -> void:
 ## Semakan arah hadap + sentuh yang sedang aktif. Dipanggil bila pemain
 ## masuk area detection dan setiap bingkai fizik semasa masih bersentuh.
 func _kemas_kini_lombong_pemain() -> void:
+	if _mod_server():
+		_pemain_sentuh = null
+		if is_being_mined:
+			_henti_melombong(null)
+		return
 	if AnimasiMasukRef.sedang_masuk(self):
 		return
 	var pemain := _pemain_sentuh
@@ -304,6 +321,8 @@ func _henti_melombong(pemain: Node2D) -> void:
 
 
 func _on_objek_masuk(target: Node2D) -> void:
+	if _mod_server():
+		return
 	# Pemain dalam kapal tidak boleh melombong. Dia kena turun dulu.
 	if target.is_in_group("DalamKapal"):
 		return

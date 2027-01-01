@@ -379,6 +379,53 @@ func _uji_sp_gun_lampu() -> void:
 	await _tunggu(60)
 
 
+## Regresi: sasaran di koridor bawah TheAquaHusk berada di luar rect
+## KawasanGelap (bawah 756) tetapi pemain ID 1 masih dalam gelap. Lampu yang
+## menyuluh mesti membenarkan tembakan (SP & server MP).
+func _uji_sp_koridor_luar_rect() -> void:
+	_kaw = _buat_kawasan()
+	_pemain = _buat_pemain(Vector2(200.0, 800.0))
+	EquipRef.set_slot_items(_pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_GUN})
+	var spr := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if spr != null:
+		spr.rotation = 0.0
+	await _tunggu(100)
+	_kemas_kawasan()
+	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
+	if pistol != null:
+		pistol.set_process(false)
+	var mob := _buat_mob(Vector2(200.0, 870.0), 10)
+	mob.add_to_group("MobTheAquaHusk")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_kemas_kawasan()
+	_semak(bool(_kaw.call("disuluh_untuk_tembakan", mob.global_position, "right_hand", mob)),
+		"SP23: Flashlight + Gun suluh husk koridor bawah luar rect KawasanGelap (ID 1)")
+	_semak(GunAutoFireRef.cari_sasaran(_pemain, 150.0, 90.0, pistol.global_position, [], "right_hand") == mob,
+		"SP24: auto-aim dapat husk koridor bawah bila disuluh")
+	var ok: bool = false
+	if pistol != null:
+		ok = bool(pistol.call("_tembak_pistol", _pemain, pistol, mob))
+	var kena: bool = await _tunggu_syarat(900, func(): return mob.hp < 10)
+	_semak(ok and kena,
+		"SP25: tembakan ke husk koridor bawah beri damage (HP 10 -> %d)" % mob.hp)
+	var mob_luar := _buat_mob(Vector2(80.0, 800.0), 10)
+	mob_luar.add_to_group("MobTheAquaHusk")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_kemas_kawasan()
+	_semak(not bool(_kaw.call("disuluh_untuk_tembakan", mob_luar.global_position, "right_hand", mob_luar)),
+		"SP26: sasaran luar kon lampu di koridor bawah tetap ditolak")
+	for p in _senarai_peluru():
+		p.queue_free()
+	mob.queue_free()
+	mob_luar.queue_free()
+	await _tunggu(60)
+	_kaw.queue_free()
+	_pemain.queue_free()
+	await _tunggu(60)
+
+
 # ==========================================================
 # SERVER MP
 # ==========================================================
@@ -930,6 +977,19 @@ func _uji_server() -> void:
 		husk.queue_free()
 		await _tunggu(30)
 
+	# Sasaran koridor bawah di luar rect KawasanGelap: klien ID 1 dengan
+	# lampu yang menyuluh mesti dibenarkan.
+	klien["id_lapisan_kawasan"] = 1
+	klien["pos"] = Vector2(200.0, 800.0)
+	klien["rot"] = 0.0
+	klien["rot_visual"] = 0.0
+	klien["tool_weapon"] = {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN}
+	klien["tool_weapon_dura"] = {"right_hand": 100, "left_hand": 100}
+	klien["tool_weapon_upgrade"] = {}
+	_semak(SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(200.0, 870.0), "left_hand"),
+		"MP21: server benarkan tembakan ke sasaran koridor bawah dalam kon lampu (ID 1)")
+	_semak(not SuluhanRef.server_tembakan_boleh(srv, 1, Vector2(80.0, 800.0), "left_hand"),
+		"MP22: server tolak sasaran luar kon lampu di koridor bawah")
 	srv.queue_free()
 	dunia.queue_free()
 	await _tunggu(40)
@@ -939,6 +999,7 @@ func _jalan() -> void:
 	await _uji_sp_dua_tangan()
 	await _uji_sp_gun_lampu()
 	await _uji_sp_regresi_gelap_penghalang()
+	await _uji_sp_koridor_luar_rect()
 	await _uji_mp_angkasa_cutout()
 	await _uji_server()
 	print("HASIL_GUN_FLASHLIGHT_TANGAN=%s" % ("LULUS" if lulus else "GAGAL"))

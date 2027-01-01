@@ -455,13 +455,6 @@ func _lapisan_kawasan_mesej(id: int, data: Dictionary) -> void:
 			if titik_n is Node2D:
 				pos_baru = (titik_n as Node2D).global_position
 			id_baru = 0
-		"masuk_bawah":
-			if id_semasa != 0:
-				return
-			var pintu := _cari_trigger_lapisan("PintuBawahAqua")
-			if pintu == null or not pintu.has_method("dalam_jidar") or not bool(pintu.call("dalam_jidar", pos)):
-				return
-			id_baru = 1
 		"keluar_bawah":
 			if id_semasa != 1:
 				return

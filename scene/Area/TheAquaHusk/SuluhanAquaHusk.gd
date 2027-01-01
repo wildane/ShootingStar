@@ -520,6 +520,16 @@ static func server_tembakan_boleh(server: Object, id_klien: int, pos_sasaran: Ve
 	var klien: Dictionary = (semua as Dictionary)[id_klien]
 	return server_tembakan_klien_boleh(server, klien, pos_sasaran, tangan_gun, asal_lampu, sasaran)
 
+## Benar bila posisi sasaran perlu dinilai dengan peraturan gelap di server:
+## dalam rect KawasanGelap ATAU klien berada dalam lapisan gelap (ID 1).
+## Sama dengan KegelapanAquaHusk._gelap_untuk_titik untuk seluruh lantai bawah.
+static func _server_gelap_untuk_titik(kawasan: Node, klien: Dictionary,
+		pos_sasaran: Vector2) -> bool:
+	if dalam_kawasan_di(kawasan, pos_sasaran):
+		return true
+	return typeof(klien) == TYPE_DICTIONARY and klien.has("id_lapisan_kawasan") \
+		and int(klien.get("id_lapisan_kawasan", 0)) == LapisanRef.ID_AQUA
+
 ## Teras server_tembakan_boleh untuk satu kamus klien (dipakai juga oleh
 ## semakan suluhan harvest/scrap/lombong tanpa perlu id_klien).
 static func server_tembakan_klien_boleh(server: Object, klien: Dictionary,
@@ -532,7 +542,7 @@ static func server_tembakan_klien_boleh(server: Object, klien: Dictionary,
 	var kawasan := server_kawasan(server)
 	if kawasan == null:
 		return true
-	if not dalam_kawasan_di(kawasan, pos_sasaran):
+	if not _server_gelap_untuk_titik(kawasan, klien, pos_sasaran):
 		return false
 	var arah := server_arah_hadap(klien)
 	# 1) Flashlight (mana-mana Gun).
@@ -596,7 +606,7 @@ static func server_klien_dalam_bulatan(server: Object, klien: Dictionary,
 	var kawasan := server_kawasan(server)
 	if kawasan == null:
 		return false
-	if not dalam_kawasan_di(kawasan, pos_sasaran):
+	if not _server_gelap_untuk_titik(kawasan, klien, pos_sasaran):
 		return false
 	if server_tangan_flashlight(klien) == "" and server_tangan_lampu_gun(klien) == "":
 		return false

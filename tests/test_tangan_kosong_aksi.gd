@@ -21,6 +21,7 @@ const EquipSenjataRef := preload("res://scene/astro/EquipSenjata.gd")
 const ID_GERUDI := "item_0045"
 const ID_KAPAK := "item_0044"
 const ID_GUN := "item_0043"
+const ID_FLASHLIGHT := "item_0047"
 const ID_STEEL := "item_0009"
 
 class MeteorPalsu extends Node2D:
@@ -509,9 +510,17 @@ func _uji_mp_klien() -> void:
 			"hidup": true, "menyentuh": true, "warna": "", "warna_alur": "",
 			"meteorit": 3, "alat": false}))
 			and bool(mw.call("_lombong_berjalan_kaki", {
-			"hidup": true, "menyentuh": true, "warna": "", "warna_alur": "",
-			"meteorit": 3, "alat": true})),
+				"hidup": true, "menyentuh": true, "warna": "", "warna_alur": "",
+				"meteorit": 3, "alat": true})),
 		"M5: MP klien animasi far-player lombong ikut flag alat")
+	# Pistol + lampu suluh (dua tangan penuh, tiada Drill): klien mesti tolak
+	# lombong sama seperti SP.
+	EquipSenjataRef.set_slot_items(pemain, {"left_hand": ID_FLASHLIGHT, "right_hand": ID_GUN})
+	var keadaan_pl: Dictionary = mw.call("_keadaan_lombong_sendiri", pemain)
+	_semak(not bool(mw.call("_pemain_sentuh_meteorit", pemain, meteor))
+			and not bool(keadaan_pl.get("hidup", true))
+			and not EquipSenjataRef.boleh_aksi_tangan(pemain, "lombong"),
+		"M6: MP klien pistol + lampu suluh tidak boleh mine (sama dengan SP)")
 	mw.queue_free()
 	pemain.remove_from_group("Player")
 	pemain.queue_free()
@@ -671,7 +680,9 @@ func _uji_mp_server() -> void:
 	sarang1.queue_free()
 	sarang2.queue_free()
 
-	# Server meteor: tangan kosong boleh mine.
+	# Server meteor: proksi pemain (group Player, tiada equipment) tidak boleh
+	# mencetuskan lombong tempatan di dunia server; HP hanya berubah melalui
+	# mesej "lombong" yang sah.
 	var bekas := Node2D.new()
 	bekas.name = "MeteoriteSpawnerContainer"
 	dunia.add_child(bekas)
@@ -697,6 +708,62 @@ func _uji_mp_server() -> void:
 	srv.call("_lombong_meteorit", 1, 77)
 	_semak(met.hp == 8 and str(make_met_ok(srv, email_kosong)),
 		"S6: server meteor tangan kosong boleh mine (HP 10 -> 8, drop 1)")
+
+	# Server: proksi pemain dalam group Player (tiada meta local/equipment)
+	# tidak boleh menjalankan lombong tempatan pada meteorit sebenar.
+	var met_nyata: Node2D = METEORIT.instantiate()
+	dunia.add_child(met_nyata)
+	met_nyata.global_position = Vector2(40.0, -80.0)
+	met_nyata.set("speed", 0.0)
+	met_nyata.set("rotation_speed", 0.0)
+	met_nyata.set_physics_process(false)
+	met_nyata.set_process(false)
+	met_nyata.set_meta("id_net", 78)
+	var drop_nyata := DropComponent.new()
+	drop_nyata.name = "DropComponent"
+	drop_nyata.drop_scenes = [STEEL]
+	drop_nyata.drop_percentages = [100.0]
+	met_nyata.add_child(drop_nyata)
+	await get_tree().process_frame
+	var proksi := Node2D.new()
+	proksi.add_to_group("Player")
+	add_child(proksi)
+	proksi.global_position = Vector2(40.0, -40.0)
+	met_nyata.call("_on_objek_masuk", proksi)
+	met_nyata.call("_kemas_kini_lombong_pemain")
+	await get_tree().process_frame
+	_semak(int(met_nyata.get("hp")) == 10
+			and not bool(met_nyata.get("is_being_mined"))
+			and met_nyata.get("_pemain_sentuh") == null,
+		"S7: server abaikan sentuhan proksi Player pada meteorit (tiada lombong/drop tempatan server)")
+	proksi.queue_free()
+	met_nyata.queue_free()
+
+	# Server: pistol + lampu suluh (dua tangan penuh) ditolak walaupun klien
+	# menghantar mesej "lombong".
+	var email_pl := "pistol.lampu@test.com"
+	(srv.get("_klien") as Dictionary)[8] = _buat_rekod_klien(
+		email_pl, Vector2(40.0, -80.0), {"left_hand": ID_FLASHLIGHT, "right_hand": ID_GUN})
+	(srv.get("_inventori_klien") as Dictionary)[email_pl] = []
+	var met_pl: Node2D = METEORIT.instantiate()
+	dunia.add_child(met_pl)
+	met_pl.global_position = Vector2(80.0, -120.0)
+	met_pl.set("speed", 0.0)
+	met_pl.set("rotation_speed", 0.0)
+	met_pl.set_physics_process(false)
+	met_pl.set_process(false)
+	met_pl.set_meta("id_net", 79)
+	var drop_pl := DropComponent.new()
+	drop_pl.name = "DropComponent"
+	drop_pl.drop_scenes = [STEEL]
+	drop_pl.drop_percentages = [100.0]
+	met_pl.add_child(drop_pl)
+	await get_tree().process_frame
+	srv.call("_lombong_meteorit", 8, 79)
+	_semak(int(met_pl.get("hp")) == 10
+			and ((srv.get("_inventori_klien") as Dictionary).get(email_pl, []) as Array).is_empty(),
+		"S8: server tolak lombong pistol + lampu suluh (HP kekal 10, tiada drop)")
+	met_pl.queue_free()
 	srv.queue_free()
 	dunia.queue_free()
 	await get_tree().process_frame

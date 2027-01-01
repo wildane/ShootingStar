@@ -1,12 +1,12 @@
 extends Area2D
 
-## Pintu masuk bawah tengah TheAquaHusk: jalan masuk kedua ke lantai bawah.
+## Pintu keluar bawah tengah TheAquaHusk: jalan keluar dari lantai bawah.
 ## Trigger berada di celah bukaan pintu bawah (tengah x~267, celah dinding
-## x~230..304), bukan di atas kaki dinding/bumbung. Pemain ID 0 yang berjalan
-## masuk ke mulut pintu (gerak ke atas) bertukar ke ID 1; pemain ID 1 yang
-## berjalan keluar (gerak ke bawah) kembali ke ID 0. Pemain yang melintas di
-## atas bumbung di luar celah pintu kekal ID 0. Collision layer dinding dalam
-## player dikemas kini ikut ID.
+## x~230..304), bukan di atas kaki dinding/bumbung. Pemain ID 1 yang
+## berjalan keluar (gerak ke bawah) kembali ke ID 0. Pemain ID 0 dari luar
+## tidak boleh masuk ikut pintu bawah (pintu ini keluar sahaja); jalan masuk
+## ialah tangga bumbung. Pemain yang melintas di atas bumbung di luar celah
+## pintu kekal ID 0. Collision layer dinding dalam player dikemas kini ikut ID.
 
 const LapisanRef := preload("res://scene/Area/TheAquaHusk/LapisanKawasan.gd")
 const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
@@ -58,9 +58,8 @@ func _process(delta: float) -> void:
 	if pemain is CharacterBody2D:
 		halaju = (pemain as CharacterBody2D).velocity
 	var aksi := ""
-	if id == id_luar and halaju.y < -1.0:
-		aksi = "masuk_bawah"
-	elif id == id_dalam and halaju.y > 1.0:
+	# Pintu bawah keluar sahaja: ID 0 dari luar tidak boleh masuk ikut sini.
+	if id == id_dalam and halaju.y > 1.0:
 		aksi = "keluar_bawah"
 	if aksi == "":
 		return
@@ -69,4 +68,4 @@ func _process(delta: float) -> void:
 		NetworkManager.send({"type": "lapisan_kawasan", "aksi": aksi})
 		return
 	_kunci = KUNCI_ULANG
-	LapisanRef.tetapkan_id(pemain, id_dalam if aksi == "masuk_bawah" else id_luar)
+	LapisanRef.tetapkan_id(pemain, id_luar)
