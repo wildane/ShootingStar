@@ -418,9 +418,10 @@ func _cari_trigger_lapisan(kumpulan: String) -> Node2D:
 				return nod as Node2D
 	return null
 
-## Mesej klien tukar lapisan kawasan (tangga turun/naik, pintu bawah).
+## Mesej klien tukar lapisan kawasan (tangga bumbung turun/naik sahaja).
 ## Server semak klien betul-betul di trigger sebelum benarkan, kemudian tukar
-## ID lapisan, posisi (tangga), siar kesan dan kemas kini snapshot.
+## ID lapisan, posisi (tangga), siar kesan dan kemas kini snapshot. Pintu
+## bawah TheAquaHusk ditutup: semua aksi pintu bawah ditolak.
 func _lapisan_kawasan_mesej(id: int, data: Dictionary) -> void:
 	if not _klien.has(id):
 		return
@@ -454,13 +455,6 @@ func _lapisan_kawasan_mesej(id: int, data: Dictionary) -> void:
 			var titik_n = tangga_n.get_node_or_null(str(tangga_n.get("titik_sasaran")))
 			if titik_n is Node2D:
 				pos_baru = (titik_n as Node2D).global_position
-			id_baru = 0
-		"keluar_bawah":
-			if id_semasa != 1:
-				return
-			var pintu_k := _cari_trigger_lapisan("PintuBawahAqua")
-			if pintu_k == null or not pintu_k.has_method("dalam_jidar") or not bool(pintu_k.call("dalam_jidar", pos)):
-				return
 			id_baru = 0
 		_:
 			return

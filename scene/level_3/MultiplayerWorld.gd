@@ -1674,6 +1674,9 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var state_lama = lama.get("state", {})
 		var jenis_lama := str(lama.get("jenis", ""))
 		var lari_lama := bool(lama.get("lari", false))
+		var lapisan_lama := int(lama.get("lapisan", 0))
+		var lapisan := int(item.get("lapisan", lapisan_lama))
+		var lapisan_berubah: bool = lapisan != lapisan_lama
 		var jenis_item := str(item.get("jenis", jenis_lama))
 		if jenis_item == "":
 			jenis_item = "husk"
@@ -1739,6 +1742,7 @@ func _on_musuh_update(data: Dictionary) -> void:
 		var seq_simpan := seq_lama if gerak_basi and pos_lama_sah else (seq_snap if seq_snap >= 0 else seq_lama)
 		_musuh_sasaran[id] = {
 			"pos": pos, "rot": rot, "hp": hp, "state": state,
+			"lapisan": lapisan,
 			"masa": masa_snap, "halaju": halaju,
 			"seq": seq_simpan,
 			"lari": bool(item.get("lari", lari_lama)),
@@ -1754,13 +1758,16 @@ func _on_musuh_update(data: Dictionary) -> void:
 				_tambah_spawn_musuh_tertunda(id)
 				_catat_item(true, not dekat)
 		else:
-			if not pos_berubah and not rot_berubah and not hp_berubah and not state_berubah:
+			if not pos_berubah and not rot_berubah and not hp_berubah and not state_berubah \
+					and not lapisan_berubah:
 				_catat_item(false, not dekat, true)
 			else:
 				if hp_berubah:
 					_kemas_kini_musuh(_musuh[id], hp)
 				if state_berubah:
 					_kemas_kini_state_musuh(_musuh[id], state)
+				if lapisan_berubah:
+					_pakai_lapisan_musuh(_musuh[id], lapisan)
 				# Perubahan posisi/rotasi saja untuk musuh jauh ditangguh ke
 				# _gerakkan_musuh (jatah jarang / bila dekat).
 				if not hp_berubah and not state_berubah and not dekat:
@@ -1969,12 +1976,14 @@ func _proses_spawn_musuh_tertunda() -> void:
 			continue
 		var st = s.get("state", {})
 		_spawn_musuh(id, jenis, s.get("pos", Vector2.ZERO), float(s.get("rot", 0.0)),
-			int(s.get("hp", 1)), st if typeof(st) == TYPE_DICTIONARY else {})
+			int(s.get("hp", 1)), st if typeof(st) == TYPE_DICTIONARY else {},
+			int(s.get("lapisan", 0)))
 		dikerjakan += 1
 		if Time.get_ticks_usec() - mula >= SPAWN_MUSUH_BAJET_USEC:
 			break
 
-func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, state: Dictionary = {}) -> void:
+func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, state: Dictionary = {},
+		lapisan: int = 0) -> void:
 	var scene := _scene_musuh(jenis)
 	if scene == null:
 		return
@@ -1984,6 +1993,7 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 	musuh.name = "MusuhServer_%s" % id
 	musuh.set_meta("dari_server", true)
 	musuh.set_meta("id_server", id)
+	_pakai_lapisan_musuh(musuh, lapisan)
 	# Cermin visual sahaja: jangan biar AI, spawner atau serangan balas
 	# tempatan menggerakkan musuh ini.
 	_dapat_bekas_musuh().add_child(musuh)
@@ -2035,6 +2045,19 @@ func _spawn_musuh(id: String, jenis: String, pos: Vector2, rot: float, hp: int, 
 		jenis_masuk = AnimasiMasukRef.JENIS_SEMUT
 	AnimasiMasukRef.mainkan(musuh, jenis_masuk)
 	_masa_papar_jauh.erase(_kunci_jauh(KUNCI_JAUH_MUSUH, id))
+
+## Mob cermin klien ikut ID lapisan kawasan server (0 luar, 1 dalam
+## TheAquaHusk). Tanpa ini husk dalam TheAquaHusk dianggap ID 0 di klien dan
+## auto-aim/tembakan pemain ID 1 menolaknya (lapisan tidak sama).
+func _pakai_lapisan_musuh(nod, lapisan: int) -> void:
+	if nod == null or not is_instance_valid(nod) or not (nod is Node):
+		return
+	var n := nod as Node
+	if lapisan > 0:
+		n.set_meta(LapisanRef.META_ID_LAPISAN, lapisan)
+	elif n.has_meta(LapisanRef.META_ID_LAPISAN):
+		n.remove_meta(LapisanRef.META_ID_LAPISAN)
+
 
 func _kemas_kini_musuh(nod, hp: int) -> void:
 	if nod == null or not is_instance_valid(nod):

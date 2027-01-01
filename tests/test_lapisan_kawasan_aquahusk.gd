@@ -4,7 +4,8 @@ extends Node2D
 ## - Pemain luar/bumbung (ID 0) boleh jalan ke bumbung tanpa block; dinding
 ##   dalam (layer 6 / bit 32) masih block pemain ID 1.
 ## - Tangga bumbung turun/naik tukar ID + posisi dengan animasi, tak berulang.
-## - Pintu bawah tengah tukar ID ikut arah gerakan.
+## - Pintu bawah tengah ditutup sepenuhnya (tiada masuk/keluar); hanya tangga
+##   bumbung menukar ID 0 <-> 1.
 ## - Mob TheAquaHusk (ID 1) hanya sasarkan pemain ID 1; pemain ID 0 bumbung
 ##   tak disasarkan, tak cedera lendir/tembakan.
 ## - Kegelapan hanya aktif untuk pemain ID 1.
@@ -29,6 +30,9 @@ const BEG_SCRIPT := preload("res://scene/level_3/build_system/beg/BegBarang.gd")
 const DRONE_SCENE := preload("res://scene/WeaponAttachment/Drone/Drone.tscn")
 const ITEM_SCENE := preload("res://scene/Item/0001BasicIronOre/0001BasicIronOre.tscn")
 const KESAN_TELEPORT := preload("res://scene/level_3/build_system/doorway/KesanTeleport.gd")
+const MultiplayerWorldRef := preload("res://scene/level_3/MultiplayerWorld.gd")
+const EquipRef := preload("res://scene/astro/EquipSenjata.gd")
+const GunAutoFireRef := preload("res://scene/astro/GunAutoFire.gd")
 
 const OFFSET := Vector2(-312.0, -992.0)
 const MASK_LUAR := 154
@@ -369,13 +373,13 @@ func _jalan() -> void:
 	# luar tanpa halang pemain ID 0 di bumbung atau akses sah pemain ID 1.
 	var penutup_bawah := _aqua.get_node_or_null("PenutupPintuBawah") as StaticBody2D
 	var bentuk_penutup_bawah := penutup_bawah.get_node_or_null("Bentuk") as CollisionShape2D if penutup_bawah != null else null
-	_semak(penutup_bawah != null and penutup_bawah.collision_layer == LapisanRef.BIT_PENGHALANG_BUMBUNG
+	_semak(penutup_bawah != null and penutup_bawah.collision_layer == (LapisanRef.BIT_PENGHALANG_BUMBUNG | LapisanRef.BIT_KAWASAN[0])
 			and penutup_bawah.collision_mask == 0
 			and penutup_bawah.is_in_group(LapisanRef.GRUP_PENUTUP_PINTU_BAWAH)
 			and bentuk_penutup_bawah != null and bentuk_penutup_bawah.shape is RectangleShape2D
 			and (bentuk_penutup_bawah.shape as RectangleShape2D).size == LapisanRef.SAIZ_PENUTUP_PINTU_BAWAH
 			and bentuk_penutup_bawah.position == LapisanRef.POSISI_PENUTUP_PINTU_BAWAH,
-		"B8: PenutupPintuBawah pejal pada layer 11, group, saiz/posisi mulut lorong bawah")
+		"B8: PenutupPintuBawah pejal pada layer 6+11 (1056), group, saiz/posisi mulut lorong bawah")
 	# Penutup melitupi seluruh mulut koridor bawah (x 232..304, y 888..928).
 	var tutup_penuh: bool = true
 	for titik_tutup in [Vector2(232, 895), Vector2(267, 895), Vector2(303, 895),
@@ -428,28 +432,34 @@ func _jalan() -> void:
 	_semak(turun_bumbung == null,
 		"B12: pemain ID 0 boleh melintas mulut lorong bawah atas bumbung (tiada block penutup)")
 	_pemain.tetapkan_id_lapisan_kawasan(1)
-	_pemain.global_position = OFFSET + Vector2(267.0, 930.0)
+	_pemain.global_position = OFFSET + Vector2(267.0, 960.0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var naik_pintu := _pemain.move_and_collide(Vector2(0.0, -110.0), true)
-	_semak(naik_pintu == null,
-		"B13: pemain ID 1 masih boleh masuk ikut celah pintu bawah (akses sah)")
+	_semak(naik_pintu != null and naik_pintu.get_collider() == penutup_bawah,
+		"B13a: pemain ID 1 ditahan penutup pejal bila cuba masuk ikut celah pintu bawah")
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = OFFSET + Vector2(267.0, 820.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var turun_pintu := _pemain.move_and_collide(Vector2(0.0, 120.0), true)
+	_semak(turun_pintu != null and turun_pintu.get_collider() == penutup_bawah,
+		"B13b: pemain ID 1 ditahan penutup pejal bila cuba keluar ikut celah pintu bawah")
 	_pemain.reset_lapisan_kawasan()
 	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
 
-	# Mob dalam TheAquaHusk (ID 1) masih guna lorong lama bawah: mask tanpa
-	# bit penutup dan tidak tersekat di celah pintu bawah.
+	# Mob dalam TheAquaHusk (ID 1) juga ditahan penutup pejal di mulut pintu.
 	var husk_lorong := HUSK_SCENE.instantiate() as CharacterBody2D
 	husk_lorong.set_physics_process(false)
 	husk_lorong.set_process(false)
 	_aqua.add_child(husk_lorong)
-	husk_lorong.global_position = OFFSET + Vector2(267.0, 830.0)
+	husk_lorong.global_position = OFFSET + Vector2(267.0, 820.0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	var halang_lorong := husk_lorong.move_and_collide(Vector2(0.0, 50.0), true)
+	var halang_lorong := husk_lorong.move_and_collide(Vector2(0.0, 70.0), true)
 	_semak((husk_lorong.collision_mask & LapisanRef.BIT_PENGHALANG_BUMBUNG) == 0
-			and (halang_lorong == null or halang_lorong.get_collider() != penutup_bawah),
-		"B14: mob dalam (ID 1) tiada bit penutup dan laluan lorong lama bawah kekal terbuka")
+			and halang_lorong != null and halang_lorong.get_collider() == penutup_bawah,
+		"B14: mob dalam (ID 1) tiada bit layer 11 tetapi ditahan layer 6 di mulut pintu bawah")
 	husk_lorong.queue_free()
 	await _tunggu(30)
 
@@ -528,7 +538,7 @@ func _jalan() -> void:
 			and int(tangga_bumbung.get("_giliran")) == giliran_awal + 1,
 		"T9: kunci pendek halang tangga berulang bila berdiri atas trigger")
 
-	# 6) Pintu bawah tengah: keluar ID 1 -> ID 0 sahaja (tiada masuk dari luar).
+	# 6) Pintu bawah tengah: ditutup sepenuhnya (tiada masuk/keluar).
 	var pintu := _aqua.get_node("PintuBawah") as Area2D
 	_pemain.reset_lapisan_kawasan()
 	_pemain.global_position = pintu.global_position
@@ -541,8 +551,8 @@ func _jalan() -> void:
 	_pemain.velocity = Vector2(0.0, 30.0)
 	pintu.set("_kunci", 0.0)
 	pintu.call("_process", 0.016)
-	_semak(int(_pemain.get("id_lapisan_kawasan")) == 0 and _pemain.collision_mask == MASK_LUAR,
-		"P2: keluar pintu bawah (gerak bawah, ID 1) -> ID 0")
+	_semak(int(_pemain.get("id_lapisan_kawasan")) == 1 and _pemain.collision_mask == MASK_DALAM,
+		"P2: pintu bawah ditutup; ID 1 gerak bawah dalam trigger kekal ID 1")
 	# 6b) Trigger pintu mesti berada di celah bukaan sebenar pintu bawah,
 	# bukan di atas kaki dinding/bumbung. Naik dari luar ke bumbung di luar
 	# celah pintu kekal ID 0; masuk ikut celah pintu tukar ID 1.
@@ -856,6 +866,9 @@ func _jalan() -> void:
 	_pemain.global_position = pos_roof
 	await _tunggu(40)
 
+	# 7c) MP: tembakan pemain ID 1 ke husk dalam TheAquaHusk (cermin klien ikut
+	# lapisan server, gun_shot dihantar/diterima, suluhan gelap dan damage).
+	await _uji_mp_tembakan_husk_dalam()
 	# 8) Server MP sahkan permintaan tukar lapisan di trigger sahaja.
 	await _uji_server()
 	if is_instance_valid(_aqua):
@@ -864,6 +877,180 @@ func _jalan() -> void:
 	await _tunggu(80)
 	print("HASIL_LAPISAN_KAWASAN=%s" % ("LULUS" if lulus else "GAGAL"))
 	get_tree().quit(0 if lulus else 1)
+
+
+
+## MP klien + server: husk sebenar dalam TheAquaHusk dihantar dengan lapisan 1;
+## cermin mob klien mesti ikut lapisan 1 supaya auto-aim/tembakan pemain ID 1
+## tidak ditolak, gun_shot dihantar dan server kenakan damage.
+func _uji_mp_tembakan_husk_dalam() -> void:
+	var husk := HUSK_SCENE.instantiate() as CharacterBody2D
+	husk.set_physics_process(false)
+	husk.set_process(false)
+	_aqua.add_child(husk)
+	husk.global_position = OFFSET + Vector2(300.0, 465.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	husk.set("hp", 10)
+	husk.set("max_hp", 10)
+	var hc := husk.get_node_or_null("HealthComponent")
+	if hc != null:
+		if "hp" in hc:
+			hc.set("hp", 10)
+		if "max_hp" in hc:
+			hc.set("max_hp", 10)
+	await _tunggu(30)
+
+	# SP: pistol + Flashlight menembak husk sebenar dalam TheAquaHusk.
+	NetworkManager.aktif = false
+	NetworkManager.is_ready = false
+	NetworkManager.socket = null
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
+	_pemain.rotation = 0.0
+	var spr_sp := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if spr_sp != null:
+		spr_sp.rotation = 0.0
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN})
+	await _tunggu(100)
+	_aqua.call("_kemas_kini", 0.05)
+	var pistol_sp := _pemain.get_node_or_null("Pistol") as Node2D
+	if pistol_sp != null:
+		pistol_sp.set_process(false)
+	var sasaran_sp = null
+	if pistol_sp != null:
+		sasaran_sp = GunAutoFireRef.cari_sasaran(_pemain, 150.0, 90.0, pistol_sp.global_position, [], "left_hand")
+	var tembak_sp: bool = false
+	if pistol_sp != null and sasaran_sp == husk:
+		tembak_sp = bool(pistol_sp.call("_tembak_pistol", _pemain, pistol_sp, husk))
+	var kena_sp: bool = await _tunggu_syarat(900, func(): return int(husk.get("hp")) < 10)
+	_semak(sasaran_sp == husk and tembak_sp and kena_sp,
+		"M0: SP auto-aim + tembakan pistol/lampu beri damage husk dalam TheAquaHusk (HP 10 -> %d)" % int(husk.get("hp")))
+	husk.set("hp", 10)
+	if hc != null and "hp" in hc:
+		hc.set("hp", 10)
+	await _tunggu(80)
+
+	var srv = load("res://tests/server_uji_aqua.gd").new()
+	add_child(srv)
+	srv.set("_dunia", self)
+	await _tunggu(30)
+	var senarai: Array = srv.call("_senarai_musuh")
+	var id_net := int(husk.get_meta("id_net", 0))
+	var data_husk: Dictionary = {}
+	for d in senarai:
+		if typeof(d) == TYPE_DICTIONARY and int(d.get("id", 0)) == id_net:
+			data_husk = d
+	_semak(not data_husk.is_empty() and int(data_husk.get("lapisan", -1)) == 1,
+		"M1: snapshot server bawa lapisan 1 untuk husk dalam TheAquaHusk")
+
+	var ws := WsPalsu.new()
+	NetworkManager.aktif = true
+	NetworkManager.mod_server = false
+	NetworkManager.is_ready = true
+	NetworkManager.user_id = "1"
+	NetworkManager.socket = ws
+	_pemain.tetapkan_id_lapisan_kawasan(1)
+	_pemain.global_position = OFFSET + Vector2(300.0, 400.0)
+	_pemain.rotation = 0.0
+	var spr := _pemain.get_node_or_null("SpriteBase") as Node2D
+	if spr != null:
+		spr.rotation = 0.0
+	EquipRef.set_slot_items(_pemain, {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN})
+	await _tunggu(100)
+	_aqua.call("_kemas_kini", 0.05)
+	var pistol := _pemain.get_node_or_null("Pistol") as Node2D
+	if pistol != null:
+		pistol.set_process(false)
+
+	# Server husk sebenar tiada dalam pokok klien sebenar; keluarkan sementara
+	# daripada group sasaran supaya auto-aim klien hanya melihat cermin mob.
+	husk.remove_from_group("enemy")
+	husk.remove_from_group("enemies")
+	husk.collision_layer = 0
+	var penghalang_husk := husk.get_node_or_null("Penghalang") as StaticBody2D
+	var lapisan_penghalang_husk: int = penghalang_husk.collision_layer if penghalang_husk != null else 0
+	if penghalang_husk != null:
+		penghalang_husk.collision_layer = 0
+	var mw := Node.new()
+	mw.set_script(MultiplayerWorldRef)
+	add_child(mw)
+	mw.set_physics_process(false)
+	mw.set_process(false)
+	mw.call("_on_musuh_update", {"type": "musuh", "musuh": [data_husk]})
+	mw.call("_proses_spawn_musuh_tertunda")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var mirror = (mw.get("_musuh") as Dictionary).get(str(id_net), null)
+	_semak(mirror != null and LapisanRef.id_dari_nod(mirror) == 1,
+		"M2: cermin husk MP dalam TheAquaHusk dapat ID lapisan 1")
+	var disuluh: bool = mirror != null \
+			and bool(SuluhanRef.tembakan_boleh_mengenai(_pemain, mirror, "left_hand"))
+	var sasaran = null
+	if pistol != null:
+		sasaran = GunAutoFireRef.cari_sasaran(_pemain, 150.0, 90.0, pistol.global_position, [], "left_hand")
+	_semak(disuluh and sasaran == mirror,
+		"M3: auto-aim klien MP dapat husk dalam TheAquaHusk dalam suluhan lampu (ID 1)")
+	var ditembak: bool = false
+	if pistol != null and mirror != null:
+		ditembak = bool(pistol.call("_tembak_pistol", _pemain, pistol, mirror))
+	_semak(ditembak and mirror != null and int(mirror.get_meta("id_server", 0)) == id_net,
+		"M4: klik tembak klien MP lulus semakan lapisan/lampu dan hantar gun_shot husk ID 1")
+	var mesej_gun: Dictionary = {
+		"type": "gun_shot", "id_musuh": id_net,
+		"dx": pistol.global_position.x if pistol != null else _pemain.global_position.x,
+		"dy": pistol.global_position.y if pistol != null else _pemain.global_position.y,
+		"tangan": "left_hand",
+	}
+
+	var email := "tembak.aqua@shootingstar.test"
+	var ws_srv := WsPalsu.new()
+	var klien := {
+		"email": email, "nama": "Uji", "dalam_kapal": false,
+		"siap": true, "putus": false, "jenis_sambungan": "ws", "ws": ws_srv,
+		"pos": _pemain.global_position, "pos_dihantar": true,
+		"rot": 0.0, "rot_visual": 0.0, "state": "base",
+		"id_lapisan_kawasan": 1,
+		"tool_weapon": {"right_hand": ID_FLASHLIGHT, "left_hand": ID_GUN},
+		"tool_weapon_dura": {"right_hand": 100, "left_hand": 100},
+		"tool_weapon_upgrade": {}, "tool_weapon_uid": {}, "equip_rev": 0,
+	}
+	srv.set("_klien", {1: klien})
+	srv.set("_inventori_klien", {email: []})
+	husk.add_to_group("enemy")
+	husk.add_to_group("enemies")
+	husk.collision_layer = 128
+	if penghalang_husk != null and is_instance_valid(penghalang_husk):
+		penghalang_husk.collision_layer = lapisan_penghalang_husk
+	ws_srv.mesej.clear()
+	srv.set("_drone_peluru", [])
+	srv.call("_gun_shot", 1, mesej_gun)
+	var ada_shot := false
+	for m in ws_srv.mesej:
+		if typeof(m) == TYPE_DICTIONARY and str(m.get("kesan", "")) == "gun_shot":
+			ada_shot = true
+	_semak(ada_shot and not (srv.get("_drone_peluru") as Array).is_empty(),
+		"M5: server terima gun_shot husk dalam TheAquaHusk (ID lapisan sama, lampu sah)")
+	var hp_awal := int(husk.get("hp"))
+	for i in 60:
+		srv.call("_tick_drone_peluru", 0.02)
+		if int(husk.get("hp")) < hp_awal:
+			break
+	_semak(ada_shot and int(husk.get("hp")) < hp_awal,
+		"M6: peluru server kenakan damage pada husk dalam TheAquaHusk (HP %d -> %d)" \
+			% [hp_awal, int(husk.get("hp"))])
+
+	var bekas = mirror.get_parent() if mirror != null and is_instance_valid(mirror) else null
+	NetworkManager.aktif = false
+	NetworkManager.is_ready = false
+	NetworkManager.socket = null
+	_pemain.reset_lapisan_kawasan()
+	if bekas != null and is_instance_valid(bekas):
+		bekas.queue_free()
+	mw.queue_free()
+	srv.queue_free()
+	husk.queue_free()
+	await _tunggu(60)
 
 
 func _uji_server() -> void:
@@ -956,19 +1143,20 @@ func _uji_server() -> void:
 	_semak(LapisanRef.server_sama_lapisan(srv, 1, mob_dalam) \
 			and not LapisanRef.server_sama_lapisan(srv, 1, mob_luar),
 		"S8: server terima klien ID 1 hanya pada mob lapisan sama")
-	# Pintu bawah keluar sahaja: masuk_bawah dari luar ditolak, keluar_bawah diterima.
+	# Pintu bawah ditutup sepenuhnya: semua aksi pintu bawah ditolak server.
 	var pintu := _aqua.get_node("PintuBawah") as Node2D
 	klien["id_lapisan_kawasan"] = 0
 	klien["pos"] = pintu.global_position
 	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "masuk_bawah"})
 	_semak(int(klien.get("id_lapisan_kawasan")) == 0 \
 			and (klien["pos"] as Vector2).distance_to(pintu.global_position) <= 1.0,
-		"S9: server tolak masuk_bawah dari luar (pintu bawah keluar sahaja)")
+		"S9: server tolak masuk_bawah (pintu bawah tiada fungsi masuk)")
 	klien["id_lapisan_kawasan"] = 1
 	klien["pos"] = pintu.global_position
 	srv.call("_lapisan_kawasan_mesej", 1, {"aksi": "keluar_bawah"})
-	_semak(int(klien.get("id_lapisan_kawasan")) == 0,
-		"S10: server terima keluar_bawah di trigger (ID 1 -> ID 0)")
+	_semak(int(klien.get("id_lapisan_kawasan")) == 1 \
+			and (klien["pos"] as Vector2).distance_to(pintu.global_position) <= 1.0,
+		"S10: server tolak keluar_bawah (pintu bawah tiada fungsi keluar)")
 	mob_luar.queue_free()
 	mob_dalam.queue_free()
 	srv.queue_free()

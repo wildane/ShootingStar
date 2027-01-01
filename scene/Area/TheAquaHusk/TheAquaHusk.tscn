@@ -93,7 +93,7 @@ position = Vector2(277, 208)
 shape = SubResource("RectangleShape2D_penuh")
 
 [node name="PenutupPintuBawah" type="StaticBody2D" parent="." groups=["PenutupPintuBawahAqua"]]
-collision_layer = 1024
+collision_layer = 1056
 collision_mask = 0
 
 [node name="Bentuk" type="CollisionShape2D" parent="PenutupPintuBawah"]

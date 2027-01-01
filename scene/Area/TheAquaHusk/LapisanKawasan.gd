@@ -21,13 +21,16 @@ const BIT_KAWASAN: Array[int] = [32, 64, 256, 512]
 ## "PenghalangBumbung", liputan penuh KawasanPenuh) dan penutup pejal mulut
 ## lorong bawah "PenutupPintuBawah". Hanya mob luar (ID 0) memeriksa layer
 ## ini supaya tidak masuk ke bawah bumbung atau ikut celah pintu bawah.
-## Pemain (mask 154/186) dan mob dalam TheAquaHusk (ID 1) tidak
-## memeriksanya. Pemain luar (ID 0) tidak boleh masuk ikut pintu bawah: trigger
-## PintuBawah hanya menukar ID 1 -> ID 0 (keluar), bukan masuk.
+## Pemain (mask 154/186) tidak memeriksanya. PenutupPintuBawah juga berada
+## pada layer 6 (bit 32) supaya pemain ID 1 dan mob dalam (ID 1) tidak boleh
+## keluar melalui mulut pintu bawah. Pintu bawah ditutup sepenuhnya untuk
+## masuk/keluar; jalan masuk dan keluar hanya ikut tangga bumbung.
 const BIT_PENGHALANG_BUMBUNG: int = 1 << 10
 const GRUP_PENGHALANG_BUMBUNG: String = "PenghalangBumbungAqua"
 ## Penutup pejal mulut lorong lama bawah (celah pintu bawah local x~230..304,
-## y~888..928). StaticBody2D "PenutupPintuBawah" pada layer 11 (bit 1024).
+## y~888..928). StaticBody2D "PenutupPintuBawah" pada layer 6 + 11
+## (bit 32 | 1024 = 1056): menutup pintu bawah untuk mob luar, pemain ID 1
+## dan mob dalam; pemain ID 0 di bumbung (mask 154) masih melintas di atasnya.
 const GRUP_PENUTUP_PINTU_BAWAH: String = "PenutupPintuBawahAqua"
 const POSISI_PENUTUP_PINTU_BAWAH: Vector2 = Vector2(267.0, 902.0)
 const SAIZ_PENUTUP_PINTU_BAWAH: Vector2 = Vector2(130.0, 56.0)

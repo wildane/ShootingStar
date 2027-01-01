@@ -99,6 +99,9 @@ func _senarai_musuh(termasuk_lebah: bool = true) -> Array:
 			"vx": vel.x,
 			"vy": vel.y,
 			"hp": int(hp_nilai),
+			# ID lapisan kawasan (0 luar, 1 dalam TheAquaHusk) supaya cermin mob
+			# klien ikut lapisan sama untuk sasaran auto-aim/tembakan.
+			"lapisan": LapisanRef.id_dari_nod(nod),
 			# Keadaan ditentukan server: ikon tembak & senjata klien ikut nilai ini.
 			"jenis_state": int(JenisMob.jenis_nod(nod)),
 			"keadaan": int(JenisMob.keadaan_nod(nod)),
