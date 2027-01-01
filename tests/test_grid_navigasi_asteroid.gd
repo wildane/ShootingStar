@@ -200,6 +200,103 @@ func _uji_asteroid(tag: String) -> void:
 	bot.queue_free()
 	await _tunggu(80)
 
+func _perabot_trigger_besar(pos: Vector2, rot: float) -> StaticBody2D:
+	var p := StaticBody2D.new()
+	p.add_to_group("Furniture")
+	p.collision_layer = 3
+	p.collision_mask = 0
+	# Body 4x4 (64x64) dengan offset dan putaran; AABB dunia kekal 0..64.
+	var cs := CollisionShape2D.new()
+	var body_shape := RectangleShape2D.new()
+	body_shape.size = Vector2(64.0, 64.0)
+	cs.shape = body_shape
+	cs.position = Vector2(-16.0, 0.0)
+	p.add_child(cs)
+	# Trigger Area2D lebih besar daripada body (112x112).
+	var area := Area2D.new()
+	area.collision_layer = 0
+	area.collision_mask = 0
+	area.set_meta("kawasan_trigger", true)
+	var trig := CollisionShape2D.new()
+	var trig_shape := RectangleShape2D.new()
+	trig_shape.size = Vector2(112.0, 112.0)
+	trig.shape = trig_shape
+	area.add_child(trig)
+	p.add_child(area)
+	# Shape trigger terus dengan meta kawasan_trigger mesti diabaikan.
+	var meta_trig := CollisionShape2D.new()
+	var meta_shape := RectangleShape2D.new()
+	meta_shape.size = Vector2(96.0, 96.0)
+	meta_trig.shape = meta_shape
+	meta_trig.set_meta("kawasan_trigger", true)
+	p.add_child(meta_trig)
+	# Shape disabled juga mesti diabaikan.
+	var off_cs := CollisionShape2D.new()
+	var off_shape := RectangleShape2D.new()
+	off_shape.size = Vector2(128.0, 128.0)
+	off_cs.shape = off_shape
+	off_cs.disabled = true
+	p.add_child(off_cs)
+	add_child(p)
+	p.global_position = pos
+	p.rotation = rot
+	return p
+
+func _uji_perabot_trigger_besar(tag: String) -> void:
+	var bot := Node2D.new()
+	bot.add_to_group("BotPemain")
+	bot.name = "BotUjiTrigger"
+	add_child(bot)
+	var bg := BuildGridPalsu.new()
+	bg.name = "BuildGrid"
+	bg.add_to_group("BuildGrid")
+	for y in range(-1, 5):
+		for x in range(-1, 5):
+			bg._tile[Vector2i(x, y)] = 0
+	add_child(bg)
+	var ast := ASTEROID_SCENE.instantiate()
+	ast.name = "AsteroidUjiTrigger"
+	add_child(ast)
+	await _tunggu(120)
+	var grid: Node = ast.call("grid_navigasi")
+	var perabot := _perabot_trigger_besar(Vector2(32.0, 48.0), PI * 0.5)
+	await _tunggu(80)
+	grid.tanda_kotor()
+	grid.versi_dinamik()
+	var set_perabot: Dictionary = grid.get("_perabot")
+	var body_4x4_ok := true
+	for y in range(0, 4):
+		for x in range(0, 4):
+			if str(grid.semak_sel(Vector2i(x, y)).get("sebab", "")) != "perabot":
+				body_4x4_ok = false
+	_semak(body_4x4_ok and set_perabot.size() == 16,
+		"%sT1: perabot 4x4 + trigger 112x112 hanya sekat 16 sel body (%d sel)" % [tag, set_perabot.size()])
+	var tiada_luar := true
+	for t in set_perabot:
+		if not (t is Vector2i) or (t as Vector2i).x < 0 or (t as Vector2i).x > 3 \
+				or (t as Vector2i).y < 0 or (t as Vector2i).y > 3:
+			tiada_luar = false
+	_semak(tiada_luar, "%sT2: tiada sel luar body ditanda oleh trigger besar" % tag)
+	var depan_ok: bool = grid.boleh_dilalui_sel(Vector2i(-1, 1)) \
+		and grid.boleh_dilalui_sel(Vector2i(4, 1)) \
+		and grid.boleh_dilalui_sel(Vector2i(4, 2)) \
+		and grid.boleh_dilalui_sel(Vector2i(0, -1)) \
+		and grid.boleh_dilalui_sel(Vector2i(0, 4))
+	_semak(depan_ok,
+		"%sT3: sel kosong bersebelahan dan depan perabot masih boleh dilalui" % tag)
+	var laluan: PackedVector2Array = grid.cari_laluan(
+		grid.tengah_sel(Vector2i(-1, 1)), grid.tengah_sel(Vector2i(4, 1)))
+	var selamat := not laluan.is_empty()
+	for q in laluan:
+		if set_perabot.has(grid.sel_untuk(q as Vector2)):
+			selamat = false
+	_semak(selamat, "%sT4: path bot melalui ruang kosong mengelak perabot berjaya (%d titik)" % [tag, laluan.size()])
+	perabot.queue_free()
+	ast.queue_free()
+	bg.queue_free()
+	bot.queue_free()
+	await _tunggu(80)
+
 func _uji_ant(tag: String) -> void:
 	var ibu := AntPalsu.new()
 	add_child(ibu)
@@ -230,6 +327,7 @@ func _jalan() -> void:
 	if MODE == "mp":
 		NetworkManager.aktif = true
 	await _uji_asteroid("MP" if MODE == "mp" else "SP")
+	await _uji_perabot_trigger_besar("MP" if MODE == "mp" else "SP")
 	await _uji_ant("MP" if MODE == "mp" else "SP")
 	if MODE == "mp":
 		NetworkManager.aktif = false

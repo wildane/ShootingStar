@@ -292,6 +292,17 @@ func _ialah_perabot(nod: Node) -> bool:
 	return false
 
 
+func _ialah_perabot_atau_ibu(nod: Node) -> bool:
+	var n: Node = nod
+	while n != null and is_instance_valid(n):
+		if _ialah_perabot(n):
+			return true
+		if n == _ibu or n.get_parent() == null:
+			break
+		n = n.get_parent()
+	return false
+
+
 func _on_nod_masuk(nod: Node) -> void:
 	if not (nod is Node2D):
 		return
@@ -411,7 +422,13 @@ func _kemas_dinamik(paksa: bool = false, senyap: bool = false) -> void:
 			# menyekat dirinya; pemain lain dan mob tetap menjadi halangan.
 			if badan.is_in_group("Player") and bool(badan.get_meta("local", false)):
 				continue
-			var aabb: Rect2 = _aabb_keseluruhan(badan)
+			# Perabot/pintu fizikal ialah halangan statik yang dikira oleh
+			# _kumpul_perabot() guna bentuk body sahaja. Jangan ulang dalam
+			# laluan dinamik (yang menambah ruang lega dan trigger besar).
+			if _ialah_perabot_atau_ibu(badan):
+				continue
+			# Kekalkan tingkah laku halangan dinamik pemain/mob seperti sedia ada.
+			var aabb: Rect2 = _aabb_keseluruhan(badan, false)
 			if aabb.size.x <= 0.0 or aabb.size.y <= 0.0:
 				continue
 			var x0 := int(floor((aabb.position.x - JEJARI_AGEN) / SEL))
@@ -472,7 +489,7 @@ func _kumpul_perabot() -> void:
 				continue
 			sudah[id] = true
 			_id_perabot[id] = true
-			var aabb: Rect2 = _aabb_keseluruhan(nod)
+			var aabb: Rect2 = _aabb_keseluruhan(nod, true)
 			if aabb.size.x <= 0.0 or aabb.size.y <= 0.0:
 				continue
 			var x0 := int(floor(aabb.position.x / SEL))
@@ -491,9 +508,9 @@ func _kumpul_perabot() -> void:
 						_perabot[t] = true
 
 
-func _aabb_keseluruhan(nod: Node) -> Rect2:
+func _aabb_keseluruhan(nod: Node, hanya_body: bool = true) -> Rect2:
 	var acc: Array = [Vector2(INF, INF), Vector2(-INF, -INF), false]
-	_kumpul_bentuk(nod, acc)
+	_kumpul_bentuk(nod, acc, hanya_body)
 	if not bool(acc[2]):
 		return Rect2()
 	var min_p: Vector2 = acc[0]
@@ -501,9 +518,16 @@ func _aabb_keseluruhan(nod: Node) -> Rect2:
 	return Rect2(min_p, max_p - min_p)
 
 
-func _kumpul_bentuk(nod: Node, acc: Array) -> void:
+## Kumpul AABB bentuk fizik. Bila `hanya_body` true (perabot navigasi),
+## bentuk di bawah Area2D, bentuk trigger bermeta `kawasan_trigger` dan bentuk
+## disabled diabaikan supaya trigger besar tidak menyekat sel kosong.
+func _kumpul_bentuk(nod: Node, acc: Array, hanya_body: bool = true) -> void:
+	if hanya_body and (nod is Area2D or nod.has_meta("kawasan_trigger")):
+		return
 	if nod is CollisionShape2D:
 		var cs := nod as CollisionShape2D
+		if hanya_body and (cs.has_meta("kawasan_trigger") or (cs.shape != null and cs.shape.has_meta("kawasan_trigger"))):
+			return
 		if not cs.disabled and cs.shape != null:
 			var r: Rect2 = cs.shape.get_rect()
 			for sudut in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
@@ -519,6 +543,8 @@ func _kumpul_bentuk(nod: Node, acc: Array) -> void:
 				acc[2] = true
 	elif nod is CollisionPolygon2D:
 		var cp := nod as CollisionPolygon2D
+		if hanya_body and cp.has_meta("kawasan_trigger"):
+			return
 		if not cp.disabled and cp.polygon.size() >= 3:
 			for p in cp.polygon:
 				var wp: Vector2 = cp.global_transform * p
@@ -532,7 +558,7 @@ func _kumpul_bentuk(nod: Node, acc: Array) -> void:
 					acc[1].y = wp.y
 				acc[2] = true
 	for anak in nod.get_children():
-		_kumpul_bentuk(anak, acc)
+		_kumpul_bentuk(anak, acc, hanya_body)
 
 
 # ---- PEMBANTU SEL ----
