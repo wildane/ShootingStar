@@ -660,7 +660,18 @@ func _jalan() -> void:
 	tangga_bawah.call("_process", 0.016)
 	_semak(sprite_turun.visible and not sprite_naik.visible \
 			and sprite_turun.z_index == 50 and sprite_naik.z_index == 5,
-		"N4: ID 0 di bumbung -> hanya lubang tangga bumbung kelihatan (z 50 atas bumbung, bawah pemain)")
+		"N4: ID 0 di bumbung -> hanya trapdoor tangga bumbung kelihatan (z 50 atas bumbung, bawah pemain)")
+	var tex_trap: Texture2D = sprite_turun.texture
+	var saiz_papar: Vector2 = Vector2(tex_trap.get_width(), tex_trap.get_height()) * sprite_turun.scale \
+		if tex_trap != null else Vector2.ZERO
+	var ada_sprite_lain: bool = false
+	for anak_tangga in tangga_bumbung.get_children():
+		if anak_tangga is Sprite2D and anak_tangga != sprite_turun:
+			ada_sprite_lain = true
+	_semak(tex_trap != null and tex_trap.resource_path.ends_with("trapdoor_bumbung.webp") \
+			and saiz_papar.distance_to(Vector2(44.0, 44.0)) <= 0.01 \
+			and sprite_turun.position == Vector2.ZERO and not ada_sprite_lain,
+		"N4b: trapdoor_bumbung.webp 44x44 di trigger TanggaBumbung, tiada visual lama bertindih")
 	_pemain.tetapkan_id_lapisan_kawasan(1)
 	tangga_bumbung.call("_process", 0.016)
 	tangga_bawah.call("_process", 0.016)

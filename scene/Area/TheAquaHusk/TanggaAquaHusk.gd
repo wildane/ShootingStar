@@ -16,6 +16,11 @@ const PemainTempatanRef := preload("res://scene/astro/PemainTempatan.gd")
 @export var titik_sasaran: NodePath = ^""
 @export var jarak_interaksi: float = 42.0
 
+const TRAPDOOR_BUMBUNG: Texture2D = preload("res://scene/Area/TheAquaHusk/trapdoor_bumbung.webp")
+## Saiz paparan trapdoor bumbung sama dengan bentuk trigger TanggaBumbung
+## (RectangleShape2D_tangga 44x44).
+const TRAPDOOR_SAIZ: Vector2 = Vector2(44.0, 44.0)
+
 const MASA_GERAK_MULUT: float = 0.15
 const MASA_FADE: float = 0.2
 const JARAK_MULUT: float = 12.0
@@ -51,32 +56,22 @@ func _ready() -> void:
 
 
 func _bina_visual() -> void:
-	# Sprite tangga dijana dalam kod. "turun" = bukaan lubang tangga di bumbung
-	# (bingkai besi, lubang gelap, rel turun ke bawah). "naik" = tangga besi
-	# berdiri di lantai bawah, rapat pada dinding kanan.
-	var lebar: int = 26
-	var tinggi: int = 44
-	var img := Image.create(lebar, tinggi, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
+	# "turun" = trapdoor pandangan atas di bukaan tangga bumbung, saiz dan
+	# posisi ikut trigger TanggaBumbung (44x44). "naik" = tangga besi berdiri
+	# di lantai bawah, rapat pada dinding kanan.
+	_sprite = Sprite2D.new()
+	_sprite.name = "SpriteTangga"
 	if aksi == "turun":
-		var bingkai := Color(0.42, 0.45, 0.48, 1.0)
-		var bingkai_cerah := Color(0.58, 0.62, 0.66, 1.0)
-		var gelap := Color(0.03, 0.035, 0.05, 1.0)
-		for y in range(0, tinggi):
-			for x in range(0, lebar):
-				var tepi: bool = x < 3 or x >= lebar - 3 or y < 3 or y >= tinggi - 3
-				if tepi:
-					img.set_pixel(x, y, bingkai_cerah if (x < 3 or x >= lebar - 3) else bingkai)
-				else:
-					img.set_pixel(x, y, gelap)
-		var rel := Color(0.55, 0.58, 0.62, 1.0)
-		for y in range(4, tinggi - 4):
-			img.set_pixel(7, y, rel)
-			img.set_pixel(lebar - 8, y, rel)
-		for baris in [8, 15, 22, 29, 36]:
-			for x in range(7, lebar - 7):
-				img.set_pixel(x, baris + 1, rel.darkened(0.2))
+		_sprite.texture = TRAPDOOR_BUMBUNG
+		var saiz_teks: Vector2 = _sprite.texture.get_size()
+		if saiz_teks.x > 0.0 and saiz_teks.y > 0.0:
+			_sprite.scale = Vector2(TRAPDOOR_SAIZ.x / saiz_teks.x, TRAPDOOR_SAIZ.y / saiz_teks.y)
+		_sprite.z_index = 50
 	else:
+		var lebar: int = 26
+		var tinggi: int = 44
+		var img := Image.create(lebar, tinggi, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 0))
 		var besi := Color(0.62, 0.66, 0.70, 1.0)
 		var besi_gelap := Color(0.34, 0.37, 0.40, 1.0)
 		for y in range(0, tinggi):
@@ -91,12 +86,8 @@ func _bina_visual() -> void:
 		for x in range(1, lebar - 1):
 			for y in range(tinggi - 4, tinggi):
 				img.set_pixel(x, y, Color(0.28, 0.3, 0.33, 1.0))
-	_sprite = Sprite2D.new()
-	_sprite.name = "SpriteTangga"
-	_sprite.texture = ImageTexture.create_from_image(img)
-	# Sisi bumbung: di atas sprite bumbung (50), di bawah pemain bumbung (51).
-	# Sisi lantai bawah: di atas lantai (0), di bawah pemain dalam (10).
-	_sprite.z_index = 50 if aksi == "turun" else 5
+		_sprite.texture = ImageTexture.create_from_image(img)
+		_sprite.z_index = 5
 	_sprite.position = Vector2.ZERO
 	add_child(_sprite)
 
