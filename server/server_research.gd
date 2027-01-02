@@ -699,9 +699,20 @@ func _research_storage_simpanan_grid(kunci: String) -> Array:
 func _research_storage_stok(kunci: String) -> Dictionary:
 	return ResearchStorageRef.stok_storan(_research_storage_simpanan_grid(kunci))
 
+func _research_storage_projek_unlock_aktif(projek: String) -> bool:
+	for k in _research_storage.keys():
+		var st: Dictionary = ResearchStorageRef.bersih_state(_research_storage[k])
+		if ResearchStorageRef.sudah_unlock_projek(st, projek):
+			return true
+	return false
+
 func _research_storage_mula(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
+		return
+	var projek := str(data.get("projek", ResearchStorageRef.ID_UNLOCK))
+	if not ResearchStorageRef.id_projek_sah(projek):
+		_research_storage_ralat(id, "penyelidikan tidak wujud")
 		return
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
 	var meja := _research_meja_nod(pos)
@@ -712,20 +723,23 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 	if kunci == "":
 		_research_storage_ralat(id, "rangkaian tidak dijumpai")
 		return
-	if _research_storage_unlock_aktif:
+	if projek == ResearchStorageRef.ID_UNLOCK and _research_storage_unlock_aktif:
+		_research_storage_ralat(id, "research sudah selesai")
+		return
+	if projek != ResearchStorageRef.ID_UNLOCK and _research_storage_projek_unlock_aktif(projek):
 		_research_storage_ralat(id, "research sudah selesai")
 		return
 	var st := _research_storage_state(kunci)
-	if ResearchStorageRef.sudah_unlock(st):
+	if ResearchStorageRef.sudah_unlock_projek(st, projek):
 		_research_storage_ralat(id, "research sudah selesai")
 		return
-	if ResearchStorageRef.sedang_aktif(st):
+	if ResearchStorageRef.ada_aktif(st):
 		_research_storage_ralat(id, "research sedang berjalan")
 		return
 	if not bool(meja.get("has_power")):
 		_research_storage_ralat(id, "NO GRID POWER")
 		return
-	var kos: Array = ResearchStorageRef.kos_bahan()
+	var kos: Array = ResearchStorageRef.kos_bahan_projek(projek)
 	var senarai_storan := _research_storage_senarai_grid(kunci)
 	var simpanan_arrs: Array = []
 	for st_s in senarai_storan:
@@ -747,7 +761,7 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 	var dibayar: Array = []
 	for b in kos:
 		dibayar.append({"id": str(b.get("id", "")), "nama": str(b.get("nama", "")), "jumlah": int(b.get("diperlukan", 0))})
-	if not ResearchStorageRef.mula(st, dibayar, Time.get_unix_time_from_system()):
+	if not ResearchStorageRef.mula_projek(st, projek, dibayar, Time.get_unix_time_from_system()):
 		_research_storage_ralat(id, "tidak boleh mula")
 		return
 	_research_storage[kunci] = st
@@ -768,8 +782,8 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 	for cid in _klien.keys():
 		if _klien[cid].get("siap", false):
 			_hantar(int(cid), {"type": "kesan", "kesan": "research_mula",
-				"id": ResearchStorageRef.ID_UNLOCK, "oleh": email, "aksi": "mula"})
-	print("[Server] Research %s dimulakan oleh %s guna Storage (grid %s)" % [ResearchStorageRef.ID_UNLOCK, email, kunci])
+				"id": projek, "oleh": email, "aksi": "mula"})
+	print("[Server] Research %s dimulakan oleh %s guna Storage (grid %s)" % [projek, email, kunci])
 
 func _research_storage_aksi(id: int, data: Dictionary) -> void:
 	var aksi := str(data.get("aksi", "")).to_lower()
@@ -787,15 +801,21 @@ func _tick_research_storage(delta: float) -> void:
 	var ada_siap := false
 	for k in _research_storage.keys():
 		var st: Dictionary = ResearchStorageRef.bersih_state(_research_storage[k])
-		if not ResearchStorageRef.sedang_aktif(st):
-			_research_storage[k] = st
-			continue
-		var siap := ResearchStorageRef.kemajukan(st, delta, _research_storage_ada_kuasa(str(k)))
+		var ada_kuasa := _research_storage_ada_kuasa(str(k))
+		var siap_projek: Array = []
+		if ResearchStorageRef.sedang_aktif(st):
+			if ResearchStorageRef.kemajukan(st, delta, ada_kuasa):
+				siap_projek.append(ResearchStorageRef.ID_UNLOCK)
+		for def in ResearchStorageRef.projek_pekerja():
+			var pid := str(def.get("id", ""))
+			if ResearchStorageRef.sedang_aktif_projek(st, pid):
+				if ResearchStorageRef.kemajukan_projek(st, pid, delta, ada_kuasa):
+					siap_projek.append(pid)
 		_research_storage[k] = st
-		if siap:
+		for pid in siap_projek:
 			ada_siap = true
 			_simpan_research_storage()
-			print("[Server] Research %s selesai (grid %s)" % [ResearchStorageRef.ID_UNLOCK, str(k)])
+			print("[Server] Research %s selesai (grid %s)" % [pid, str(k)])
 	_kemas_unlock_research_storage()
 	if ada_siap:
 		_masa_research_storage_siar = 0.0

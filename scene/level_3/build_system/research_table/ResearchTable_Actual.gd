@@ -55,6 +55,8 @@ var _sp_aktif: bool = false
 var _research_sp: Dictionary = {}
 var _ui_tick_sp: float = 0.0
 var _stok_mp: Dictionary = {}
+var _kad_pekerja: Dictionary = {}
+var _kad_pekerja_dibina: bool = false
 
 func _ready():
 	# 1. Masuk group perabot
@@ -519,6 +521,175 @@ func _research_minta_bayar(id_projek: String) -> void:
 		_research_error_label.text = ""
 	_research_hantar_mesej({"type": "research_bayar", "id": id_projek})
 
+func _bina_kad_pekerja() -> void:
+	if _kad_pekerja_dibina or menu_ui == null:
+		return
+	var sar = menu_ui.get_node_or_null("VBoxContainer/SenaraiResipi")
+	if sar == null:
+		return
+	_kad_pekerja_dibina = true
+	for def in ResearchStorageRef.projek_pekerja():
+		var id := str(def.get("id", ""))
+		var kad := PanelContainer.new()
+		kad.name = "Kad" + str(def.get("nama", id)).replace(" ", "")
+		kad.custom_minimum_size = Vector2(0, 60)
+		kad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var baris := HBoxContainer.new()
+		baris.add_theme_constant_override("separation", 2)
+		kad.add_child(baris)
+		var kiri := VBoxContainer.new()
+		kiri.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kiri.add_theme_constant_override("separation", 2)
+		baris.add_child(kiri)
+		var nama := Label.new()
+		nama.name = "NamaResipi"
+		nama.custom_minimum_size = Vector2(78, 0)
+		nama.text = str(def.get("nama", "Research"))
+		nama.add_theme_font_size_override("font_size", 10)
+		nama.clip_text = true
+		kiri.add_child(nama)
+		var bawah := HBoxContainer.new()
+		bawah.add_theme_constant_override("separation", 6)
+		kiri.add_child(bawah)
+		var ikon := TextureRect.new()
+		ikon.name = "IkonHasil"
+		ikon.custom_minimum_size = Vector2(32, 32)
+		ikon.texture = load(str(def.get("ikon_path", "")))
+		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		bawah.add_child(ikon)
+		var bahan := GridContainer.new()
+		bahan.name = "Bahan"
+		bahan.columns = 2
+		bahan.add_theme_constant_override("h_separation", 4)
+		bahan.add_theme_constant_override("v_separation", 2)
+		bawah.add_child(bahan)
+		var labels: Array = []
+		var kos: Array = def.get("kos", [])
+		for i in mini(4, kos.size()):
+			var b: Dictionary = kos[i]
+			var row := HBoxContainer.new()
+			row.name = "Bahan%d" % (i + 1)
+			row.add_theme_constant_override("separation", 2)
+			bahan.add_child(row)
+			var ik := TextureRect.new()
+			ik.custom_minimum_size = Vector2(18, 18)
+			ik.texture = load(str(b.get("ikon_path", "")))
+			ik.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ik.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			row.add_child(ik)
+			var lbl := Label.new()
+			lbl.name = "BilBahan%d" % (i + 1)
+			lbl.custom_minimum_size = Vector2(14, 0)
+			lbl.add_theme_font_size_override("font_size", 8)
+			lbl.text = "%d/0" % int(b.get("diperlukan", 0))
+			row.add_child(lbl)
+			labels.append({"id": str(b.get("id", "")), "perlu": int(b.get("diperlukan", 0)), "label": lbl})
+		var kuantiti := VBoxContainer.new()
+		kuantiti.custom_minimum_size = Vector2(54, 0)
+		kuantiti.add_theme_constant_override("separation", 2)
+		baris.add_child(kuantiti)
+		var masa := Label.new()
+		masa.name = "LabelMasa"
+		masa.text = "%ds" % int(def.get("masa", 0.0))
+		masa.add_theme_font_size_override("font_size", 9)
+		masa.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kuantiti.add_child(masa)
+		var btn := Button.new()
+		btn.name = "ButangCraftBaris"
+		btn.custom_minimum_size = Vector2(44, 26)
+		btn.add_theme_font_size_override("font_size", 8)
+		btn.text = "RESEARCH"
+		btn.pressed.connect(_mula_research_projek.bind(id))
+		baris.add_child(btn)
+		var baris_craft := HBoxContainer.new()
+		baris_craft.name = "BarisCraft"
+		baris_craft.visible = false
+		baris_craft.add_theme_constant_override("separation", 2)
+		baris.add_child(baris_craft)
+		var unit := Label.new()
+		unit.name = "LabelUnit"
+		unit.custom_minimum_size = Vector2(22, 0)
+		unit.add_theme_font_size_override("font_size", 7)
+		unit.text = "0%"
+		baris_craft.add_child(unit)
+		var bar := ProgressBar.new()
+		bar.name = "BarKemajuan"
+		bar.custom_minimum_size = Vector2(44, 18)
+		bar.show_percentage = false
+		baris_craft.add_child(bar)
+		var batal := Button.new()
+		batal.name = "ButangCancel"
+		batal.custom_minimum_size = Vector2(46, 24)
+		batal.add_theme_font_size_override("font_size", 7)
+		batal.text = "Cancel"
+		batal.pressed.connect(_batal_research_projek.bind(id))
+		baris_craft.add_child(batal)
+		sar.add_child(kad)
+		_kad_pekerja[id] = {"kad": kad, "btn": btn, "bar": bar, "unit": unit, "masa": masa, "cancel": batal, "craft": baris_craft, "bahan": labels}
+
+func _cukup_bahan_projek(id: String) -> bool:
+	for b in ResearchStorageRef.kos_bahan_projek(id):
+		if _bilangan_bahan_sp(str(b.get("id", ""))) < int(b.get("diperlukan", 0)):
+			return false
+	return true
+
+func _mula_research_projek(id: String) -> void:
+	if _mp_klien:
+		if NetworkManager.aktif and not NetworkManager.mod_server:
+			NetworkManager.send({"type": "research_storage_mula", "projek": id,
+				"x": global_position.x, "y": global_position.y})
+		return
+	if not _sp_aktif or not ResearchStorageRef.id_projek_sah(id):
+		return
+	var kos: Array = ResearchStorageRef.kos_bahan_projek(id)
+	if not ResearchStorageRef.boleh_mula_projek(_research_sp, id, has_power, _cukup_bahan_projek(id)):
+		_kemas_kini_ui_sp()
+		return
+	if REPAIR.rosak(self):
+		return
+	if not BahanBinaan.tolak_bahan(self, kos):
+		_kemas_kini_ui_sp()
+		return
+	ResearchStorageRef.mula_projek(_research_sp, id)
+	_kemas_kini_ui_sp()
+
+func _batal_research_projek(id: String) -> void:
+	if not _sp_aktif or _mp_klien:
+		return
+	ResearchStorageRef.batal_projek(_research_sp, id)
+	_kemas_kini_ui_sp()
+
+func _kemas_kini_kad_pekerja() -> void:
+	for id in _kad_pekerja.keys():
+		var ui: Dictionary = _kad_pekerja[id]
+		for b in ui.get("bahan", []):
+			var lbl: Label = b["label"]
+			var perlu: int = int(b["perlu"])
+			var ada: int = _bilangan_bahan_sp(str(b["id"]))
+			lbl.text = "%d/%d" % [perlu, ada]
+			lbl.add_theme_color_override("font_color", WARNA_KURANG if ada < perlu else WARNA_MAKLUMAT)
+		var aktif: bool = ResearchStorageRef.sedang_aktif_projek(_research_sp, id)
+		var selesai: bool = ResearchStorageRef.sudah_unlock_projek(_research_sp, id)
+		var progres: float = ResearchStorageRef.progres_projek(_research_sp, id)
+		var masa_maks: float = ResearchStorageRef.masa_projek(id)
+		var masa: Label = ui["masa"]
+		if selesai:
+			masa.text = "DONE"
+		elif aktif:
+			var sub: Dictionary = ResearchStorageRef._sub(_research_sp, id)
+			masa.text = "%ds" % ceili(maxf(0.0, masa_maks - float(sub.get("masa", 0.0))))
+		else:
+			masa.text = "%ds" % int(masa_maks)
+		(ui["bar"] as ProgressBar).value = progres * 100.0
+		(ui["unit"] as Label).text = "%d%%" % roundi(progres * 100.0)
+		(ui["craft"] as Control).visible = aktif or selesai
+		(ui["cancel"] as Button).visible = aktif and _sp_aktif
+		var btn: Button = ui["btn"]
+		btn.visible = not aktif and not selesai
+		btn.text = "RESEARCH"
+		btn.disabled = (not has_power) or ResearchStorageRef.ada_aktif(_research_sp) or (not _cukup_bahan_projek(id)) or REPAIR.rosak(self)
+
 ## Dipanggil oleh MultiplayerWorld setiap kali server siar research_state /
 ## snapshot membawa state penyelidikan.
 func pakai_keadaan_research(data: Dictionary) -> void:
@@ -557,6 +728,7 @@ func _sedia_ui_research_sp() -> void:
 			var b := pager.get_node_or_null(nama) as Button
 			if b != null:
 				b.disabled = true
+	_bina_kad_pekerja()
 	_kemas_kini_ui_sp()
 
 func _sembunyi_ui_research_sp() -> void:
@@ -580,6 +752,7 @@ func _sedia_ui_research_mp() -> void:
 			var b := pager.get_node_or_null(nama) as Button
 			if b != null:
 				b.disabled = true
+	_bina_kad_pekerja()
 	_kemas_kini_ui_sp()
 
 func _bilangan_bahan_sp(id_item: String) -> int:
@@ -652,13 +825,19 @@ func _kemas_kini_ui_sp() -> void:
 	if _btn_research != null:
 		_btn_research.visible = not aktif and not selesai
 		_btn_research.text = "RESEARCH"
-		_btn_research.disabled = (not has_power) or (not _cukup_bahan_sp()) or REPAIR.rosak(self)
+		_btn_research.disabled = (not has_power) or (not _cukup_bahan_sp()) or REPAIR.rosak(self) or ResearchStorageRef.ada_aktif(_research_sp)
+	_kemas_kini_kad_pekerja()
 
 func _proses_research_sp(delta: float) -> void:
 	if ResearchStorageRef.sedang_aktif(_research_sp):
 		var siap := ResearchStorageRef.kemajukan(_research_sp, delta, has_power)
 		if siap:
 			_kemas_kini_ui_sp()
+	for def in ResearchStorageRef.projek_pekerja():
+		var pid := str(def.get("id", ""))
+		if ResearchStorageRef.sedang_aktif_projek(_research_sp, pid):
+			if ResearchStorageRef.kemajukan_projek(_research_sp, pid, delta, has_power):
+				_kemas_kini_ui_sp()
 	_ui_tick_sp += delta
 	if _ui_tick_sp >= 0.05:
 		_ui_tick_sp = 0.0
@@ -705,19 +884,25 @@ func pakai_keadaan_research_storage(senarai: Array) -> void:
 		return
 	var kunci := ResearchStorageRef.kunci_grid(self)
 	var jumpa: Dictionary = {}
-	var unlock_global := false
+	var unlock_ids: Dictionary = {}
 	for e in senarai:
 		if typeof(e) != TYPE_DICTIONARY:
 			continue
 		if bool(e.get("unlock", false)):
-			unlock_global = true
+			unlock_ids[ResearchStorageRef.ID_UNLOCK] = true
+		var ru = e.get("research_unlock", [])
+		if typeof(ru) == TYPE_ARRAY:
+			for uid in ru:
+				unlock_ids[str(uid)] = true
 		if str(e.get("kunci", "")) == kunci:
 			jumpa = e
-	if unlock_global:
-		# Satu research membuka akses untuk semua pemain dan semua kawasan.
-		_research_sp = ResearchStorageRef.pakai_data_simpan({"research_unlock": [ResearchStorageRef.ID_UNLOCK]})
-	else:
-		_research_sp = ResearchStorageRef.state_baru() if jumpa.is_empty() else ResearchStorageRef.pakai_data_simpan(jumpa)
+	var st: Dictionary = ResearchStorageRef.state_baru() if jumpa.is_empty() else ResearchStorageRef.pakai_data_simpan(jumpa)
+	var u: Array = st.get("unlock", [])
+	for uid in unlock_ids.keys():
+		if not u.has(uid):
+			u.append(uid)
+	st["unlock"] = u
+	_research_sp = ResearchStorageRef.bersih_state(st)
 	if jumpa.is_empty():
 		_stok_mp = {}
 	else:

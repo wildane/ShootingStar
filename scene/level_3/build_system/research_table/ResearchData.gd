@@ -53,6 +53,48 @@ const DEFINISI: Array[Dictionary] = [
 		],
 		"hasil": {"jenis": "blueprint", "id": "drone_berat", "nama": "Mk III Combat Drone"},
 	},
+	{
+		"id": "bee_worker_amber",
+		"nama": "Amber Bee Worker",
+		"penerangan": "Unlocks the Amber Bee Worker worker bee for your colony.",
+		"masa": 120.0,
+		"prasyarat": [],
+		"kos": [
+			{"id": "item_0019", "nama": "Amber Bee Head", "ikon_path": "res://scene/Item/0019AmberBeeHead/Image_amber_bee_head.png", "scene_path": "res://scene/Item/0019AmberBeeHead/0019AmberBeeHead.tscn", "jumlah": 2},
+			{"id": "item_0020", "nama": "Amber Bee Body", "ikon_path": "res://scene/Item/0020AmberBeeBody/Image_amber_bee_body.png", "scene_path": "res://scene/Item/0020AmberBeeBody/0020AmberBeeBody.tscn", "jumlah": 2},
+			{"id": "item_0021", "nama": "Amber Bee Leg", "ikon_path": "res://scene/Item/0021AmberBeeLeg/Image_amber_bee_leg.png", "scene_path": "res://scene/Item/0021AmberBeeLeg/0021AmberBeeLeg.tscn", "jumlah": 3},
+			{"id": "item_0022", "nama": "Amber Bee Wing", "ikon_path": "res://scene/Item/0022AmberBeeWing/Image_amber_bee_wing.png", "scene_path": "res://scene/Item/0022AmberBeeWing/0022AmberBeeWing.tscn", "jumlah": 2},
+		],
+		"hasil": {"jenis": "unlock", "id": "bee_worker_amber", "nama": "Amber Bee Worker"},
+	},
+	{
+		"id": "bee_worker_nila",
+		"nama": "Nila Bee Worker",
+		"penerangan": "Unlocks the Nila Bee Worker worker bee for your colony.",
+		"masa": 120.0,
+		"prasyarat": [],
+		"kos": [
+			{"id": "item_0023", "nama": "Nila Bee Head", "ikon_path": "res://scene/Item/0023NilaBeeHead/Image_nila_bee_head.png", "scene_path": "res://scene/Item/0023NilaBeeHead/0023NilaBeeHead.tscn", "jumlah": 2},
+			{"id": "item_0024", "nama": "Nila Bee Body", "ikon_path": "res://scene/Item/0024NilaBeeBody/Image_nila_bee_body.png", "scene_path": "res://scene/Item/0024NilaBeeBody/0024NilaBeeBody.tscn", "jumlah": 2},
+			{"id": "item_0025", "nama": "Nila Bee Leg", "ikon_path": "res://scene/Item/0025NilaBeeLeg/Image_nila_bee_leg.png", "scene_path": "res://scene/Item/0025NilaBeeLeg/0025NilaBeeLeg.tscn", "jumlah": 3},
+			{"id": "item_0026", "nama": "Nila Bee Wing", "ikon_path": "res://scene/Item/0026NilaBeeWing/Image_nila_bee_wing.png", "scene_path": "res://scene/Item/0026NilaBeeWing/0026NilaBeeWing.tscn", "jumlah": 2},
+		],
+		"hasil": {"jenis": "unlock", "id": "bee_worker_nila", "nama": "Nila Bee Worker"},
+	},
+	{
+		"id": "bee_worker_magma",
+		"nama": "Magma Bee Worker",
+		"penerangan": "Unlocks the Magma Bee Worker worker bee for your colony.",
+		"masa": 120.0,
+		"prasyarat": [],
+		"kos": [
+			{"id": "item_0027", "nama": "Magma Bee Head", "ikon_path": "res://scene/Item/0027MagmaBeeHead/Image_magma_bee_head.png", "scene_path": "res://scene/Item/0027MagmaBeeHead/0027MagmaBeeHead.tscn", "jumlah": 2},
+			{"id": "item_0028", "nama": "Magma Bee Body", "ikon_path": "res://scene/Item/0028MagmaBeeBody/Image_magma_bee_body.png", "scene_path": "res://scene/Item/0028MagmaBeeBody/0028MagmaBeeBody.tscn", "jumlah": 2},
+			{"id": "item_0029", "nama": "Magma Bee Leg", "ikon_path": "res://scene/Item/0029MagmaBeeLeg/Image_magma_bee_leg.png", "scene_path": "res://scene/Item/0029MagmaBeeLeg/0029MagmaBeeLeg.tscn", "jumlah": 3},
+			{"id": "item_0030", "nama": "Magma Bee Wing", "ikon_path": "res://scene/Item/0030MagmaBeeWing/Image_magma_bee_wing.png", "scene_path": "res://scene/Item/0030MagmaBeeWing/0030MagmaBeeWing.tscn", "jumlah": 2},
+		],
+		"hasil": {"jenis": "unlock", "id": "bee_worker_magma", "nama": "Magma Bee Worker"},
+	},
 ]
 
 ## Kos bina meja ikut ResearchTable_Preview.tscn: 3 Basic Iron Ore.
