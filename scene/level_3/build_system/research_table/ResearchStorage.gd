@@ -158,3 +158,65 @@ static func kunci_grid(nod: Node2D) -> String:
 		if typeof(sel_grid) == TYPE_VECTOR2I:
 			return "pos:%d,%d" % [sel_grid.x, sel_grid.y]
 	return "pos:%d,%d" % [roundi(nod.global_position.x / 16.0), roundi(nod.global_position.y / 16.0)]
+
+
+## Fasa 2B: bahan daripada Storage pada grid yang sama (server MP).
+## `senarai_storan` ialah senarai array simpanan (satu array per Storage).
+static func stok_storan(senarai_storan: Array) -> Dictionary:
+	var stok: Dictionary = {}
+	for simpanan in senarai_storan:
+		if typeof(simpanan) != TYPE_ARRAY:
+			continue
+		for e in simpanan:
+			if typeof(e) != TYPE_DICTIONARY:
+				continue
+			var id := str(e.get("id", ""))
+			var q := int(e.get("kuantiti", 0))
+			if id == "" or q <= 0:
+				continue
+			stok[id] = int(stok.get(id, 0)) + q
+	return stok
+
+static func kurang_storan(senarai_storan: Array, kos: Array = []) -> Array:
+	var stok := stok_storan(senarai_storan)
+	var kurang: Array = []
+	for b in (kos if not kos.is_empty() else KOS):
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		var id := str(b.get("id", ""))
+		var perlu := int(b.get("diperlukan", 0))
+		var ada := int(stok.get(id, 0))
+		if ada < perlu:
+			kurang.append({"id": id, "nama": str(b.get("nama", id)), "perlu": perlu, "ada": ada, "kurang": perlu - ada})
+	return kurang
+
+static func cukup_storan(senarai_storan: Array, kos: Array = []) -> bool:
+	return kurang_storan(senarai_storan, kos).is_empty()
+
+## Tolak bahan sekali gus; tiada perubahan jika tak cukup (tiada tolakan separuh).
+static func tolak_storan(senarai_storan: Array, kos: Array = []) -> bool:
+	if not cukup_storan(senarai_storan, kos):
+		return false
+	for b in (kos if not kos.is_empty() else KOS):
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		var id := str(b.get("id", ""))
+		var baki := int(b.get("diperlukan", 0))
+		if baki <= 0:
+			continue
+		for simpanan in senarai_storan:
+			if typeof(simpanan) != TYPE_ARRAY:
+				continue
+			var i: int = simpanan.size() - 1
+			while i >= 0 and baki > 0:
+				var e = simpanan[i]
+				if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
+					var ada := int(e.get("kuantiti", 0))
+					var ambil := mini(ada, baki)
+					if ambil > 0:
+						e["kuantiti"] = ada - ambil
+						baki -= ambil
+						if int(e.get("kuantiti", 0)) <= 0:
+							simpanan.remove_at(i)
+				i -= 1
+	return true

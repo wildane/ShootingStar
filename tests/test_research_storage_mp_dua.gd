@@ -48,15 +48,17 @@ func _tulis_fixture() -> void:
 	_tulis_json("inverter_state.json", [{"x": 168.0, "y": 8.0, "rot": 0}])
 	_tulis_json("solar_state.json", [{"x": 200.0, "y": 8.0, "hp": 2, "rot": 0}])
 	_tulis_json("research_state.json", {"meja": [{"x": POS_MEJA.x, "y": POS_MEJA.y, "hp": 100, "rot": 0}], "penyelidikan": {}})
-	var inv: Array = []
-	for email in [EMAIL_A, EMAIL_B, EMAIL_C]:
-		inv.append([email, [
+	_tulis_json("storage_state.json", [{
+		"x": 216.0, "y": 8.0, "hp": 3, "rot": 0,
+		"simpanan": [
 			{"id": "item_0009", "nama": "Steel", "ikon_path": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "kuantiti": 10},
 			{"id": "item_0003", "nama": "Raw Silica", "ikon_path": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "kuantiti": 10},
-		]])
+		],
+	}])
+	# Inventori pemain kosong: bahan mesti datang dari Storage, bukan pemain.
 	var peta: Dictionary = {}
-	for pasangan in inv:
-		peta[str(pasangan[0])] = pasangan[1]
+	for email in [EMAIL_A, EMAIL_B, EMAIL_C]:
+		peta[email] = []
 	_tulis_json("pemain_inventori.json", peta)
 
 func _mula_server() -> void:
@@ -148,7 +150,8 @@ func _jalan() -> void:
 	await _pump_dua(ws_a, ws_b, sa, sb, 2200)
 	_semak(not (sa.get("init", {}) as Dictionary).is_empty() and not (sb.get("init", {}) as Dictionary).is_empty(),
 		"MP1: dua klien join dan terima init")
-	# Klien B (bukan pemilik pertama) mula research guna inventorinya.
+	# Klien A dan B hantar mula serentak: bahan dari Storage, ditolak sekali sahaja.
+	ws_a.send_text(JSON.stringify({"type": "research_storage_mula", "x": POS_MEJA.x, "y": POS_MEJA.y}))
 	ws_b.send_text(JSON.stringify({"type": "research_storage_mula", "x": POS_MEJA.x, "y": POS_MEJA.y}))
 	await _pump_dua(ws_a, ws_b, sa, sb, 3500)
 	var st_a := _cari_state(sa.get("state", []))
@@ -161,6 +164,10 @@ func _jalan() -> void:
 		"MP4: research aktif disiarkan oleh server")
 	_semak((st_b.get("bahan", []) as Array).size() == 2,
 		"MP5: bahan yang dimasukkan direkod dalam state server")
+	var stok: Dictionary = st_b.get("stok", {})
+	_semak(typeof(stok) == TYPE_DICTIONARY and int(stok.get("item_0009", -1)) == 6
+		and int(stok.get("item_0003", -1)) == 8,
+		"MP5b: bahan diambil dari Storage (10/10 -> 6/8), bukan inventori pemain")
 	_semak(float(st_b.get("progres", 0.0)) > 0.0 and float(st_a.get("progres", 0.0)) > 0.0,
 		"MP6: progres berjalan untuk semua pemain atas grid sama")
 	_semak(bool(st_b.get("research_aktif", false)) and not bool(st_b.get("unlock", false)),
@@ -173,6 +180,19 @@ func _jalan() -> void:
 		var se: Dictionary = (fail_json as Dictionary).values()[0]
 		fail_ok = bool(se.get("research_aktif", false)) and float(se.get("research_masa", 0.0)) > 0.0
 	_semak(fail_ok, "MP8: research_storage_state.json simpan research aktif")
+	var fail_storan = JSON.parse_string(FileAccess.get_file_as_string(_dir_data() + "/storage_state.json"))
+	var simpanan_set: Dictionary = {}
+	if typeof(fail_storan) == TYPE_ARRAY and not (fail_storan as Array).is_empty():
+		for e in (fail_storan as Array)[0].get("simpanan", []):
+			simpanan_set[str(e.get("id", ""))] = int(e.get("kuantiti", 0))
+	_semak(int(simpanan_set.get("item_0009", -1)) == 6 and int(simpanan_set.get("item_0003", -1)) == 8,
+		"MP8b: storage_state.json tolak bahan sekali sahaja (6 Steel, 8 Raw Silica)")
+	var fail_inv = JSON.parse_string(FileAccess.get_file_as_string(_dir_data() + "/pemain_inventori.json"))
+	var inv_ok := typeof(fail_inv) == TYPE_DICTIONARY
+	if inv_ok:
+		for email in [EMAIL_A, EMAIL_B]:
+			inv_ok = inv_ok and ((fail_inv as Dictionary).get(email, []) as Array).is_empty()
+	_semak(inv_ok, "MP8c: inventori pemain tidak ditolak dalam MP")
 	# Reconnect: klien C terima state melalui snapshot.
 	ws_a.close()
 	var ws_c := await _join(EMAIL_C, "ResC")

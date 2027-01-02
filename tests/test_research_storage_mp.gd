@@ -63,5 +63,36 @@ func _ready() -> void:
 	var k1 := RS.kunci_grid(n1)
 	_semak(k1 != "" and k1 == RS.kunci_grid(n2) and k1 != RS.kunci_grid(n3),
 		"M13: kunci grid sama untuk rangkaian sama, beza untuk grid lain")
+	# Fasa 2B: bahan dari Storage pada grid sama.
+	var st1 := [{"id": "item_0009", "nama": "Steel", "kuantiti": 5},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 3}]
+	var senarai_storan := [st1]
+	_semak(int(RS.stok_storan(senarai_storan).get("item_0009", 0)) == 5
+		and int(RS.stok_storan(senarai_storan).get("item_0003", 0)) == 3,
+		"S1: stok Storage dikira ikut grid")
+	_semak(RS.cukup_storan(senarai_storan) and RS.kurang_storan(senarai_storan).is_empty(),
+		"S2: Storage cukup untuk 4 Steel + 2 Raw Silica")
+	_semak(RS.tolak_storan(senarai_storan)
+		and int(RS.stok_storan(senarai_storan).get("item_0009", 0)) == 1
+		and int(RS.stok_storan(senarai_storan).get("item_0003", 0)) == 1,
+		"S3: bahan ditolak dari Storage (4 Steel + 2 Raw Silica)")
+	var kurang := RS.kurang_storan(senarai_storan)
+	_semak(kurang.size() == 2 and int(kurang[0].get("kurang", 0)) == 3
+		and int(kurang[1].get("kurang", 0)) == 1,
+		"S4: kes tak cukup senarai bahan yang kurang (Steel 3, Raw Silica 1)")
+	var st_kurang := [{"id": "item_0009", "nama": "Steel", "kuantiti": 3},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 1}]
+	_semak(not RS.tolak_storan([st_kurang])
+		and int(RS.stok_storan([st_kurang]).get("item_0009", 0)) == 3
+		and int(RS.stok_storan([st_kurang]).get("item_0003", 0)) == 1,
+		"S5: Storage tak cukup tidak mula dan tiada tolakan bahan")
+	# Dua permintaan (dua klien) pada stok tepat: hanya satu tolakan berlaku.
+	var st_tepat := [{"id": "item_0009", "nama": "Steel", "kuantiti": 4},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 2}]
+	var arr_tepat := [st_tepat]
+	var tolak_1: bool = RS.tolak_storan(arr_tepat)
+	var tolak_2: bool = RS.tolak_storan(arr_tepat)
+	_semak(tolak_1 and not tolak_2 and RS.stok_storan(arr_tepat).is_empty(),
+		"S6: dua klien tidak tolak bahan dua kali (server sekali sahaja)")
 	print("UJIAN RESEARCH STORAGE MP: " + ("LULUS" if lulus else "GAGAL"))
 	get_tree().quit(0 if lulus else 1)

@@ -54,6 +54,7 @@ var _research_sig: String = "<belum>"
 var _sp_aktif: bool = false
 var _research_sp: Dictionary = {}
 var _ui_tick_sp: float = 0.0
+var _stok_mp: Dictionary = {}
 
 func _ready():
 	# 1. Masuk group perabot
@@ -583,8 +584,7 @@ func _sedia_ui_research_mp() -> void:
 
 func _bilangan_bahan_sp(id_item: String) -> int:
 	if _mp_klien:
-		var inv = get_node_or_null("/root/InventoryManager")
-		return int(inv.bilangan_item(id_item)) if inv != null else 0
+		return int(_stok_mp.get(id_item, 0))
 	return BahanBinaan.bilangan_tersedia(self, id_item)
 
 func _cukup_bahan_sp() -> bool:
@@ -709,8 +709,11 @@ func pakai_keadaan_research_storage(senarai: Array) -> void:
 			break
 	if jumpa.is_empty():
 		_research_sp = ResearchStorageRef.state_baru()
+		_stok_mp = {}
 	else:
 		_research_sp = ResearchStorageRef.pakai_data_simpan(jumpa)
+		var stok = jumpa.get("stok", {})
+		_stok_mp = stok if typeof(stok) == TYPE_DICTIONARY else {}
 	_kemas_kini_ui_sp()
 
 func research_storage_ralat(mesej: String) -> void:

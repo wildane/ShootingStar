@@ -626,6 +626,7 @@ func _research_storage_payload() -> Array:
 		d["progres"] = ResearchStorageRef.progres(st)
 		d["bahan"] = (st.get("bahan", []) as Array).duplicate(true)
 		d["masa_mula"] = float(st.get("masa_mula", 0.0))
+		d["stok"] = _research_storage_stok(str(k))
 		hasil.append(d)
 	return hasil
 
@@ -659,6 +660,36 @@ func _research_storage_minta(id: int) -> void:
 	_hantar(id, {"type": "kesan", "kesan": "research_storage_state",
 		"senarai": _research_storage_payload()})
 
+func _research_storage_senarai_grid(kunci: String) -> Array:
+	var hasil: Array = []
+	if _dunia == null or not is_instance_valid(_dunia):
+		return hasil
+	for n in _dunia.get_tree().get_nodes_in_group("Storage"):
+		if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if ResearchStorageRef.kunci_grid(n) != kunci:
+			continue
+		var st := _storage_cari((n as Node2D).global_position)
+		if not st.is_empty():
+			hasil.append(st)
+	return hasil
+
+func _research_storage_simpanan_grid(kunci: String) -> Array:
+	var hasil: Array = []
+	for st in _research_storage_senarai_grid(kunci):
+		if typeof(st) == TYPE_DICTIONARY:
+			var simpanan = st.get("simpanan", [])
+			if typeof(simpanan) != TYPE_ARRAY:
+				simpanan = []
+				st["simpanan"] = simpanan
+			hasil.append(simpanan)
+	return hasil
+
+func _research_storage_stok(kunci: String) -> Dictionary:
+	return ResearchStorageRef.stok_storan(_research_storage_simpanan_grid(kunci))
+
 func _research_storage_mula(id: int, data: Dictionary) -> void:
 	var email := _email_klien(id)
 	if email == "":
@@ -683,38 +714,44 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 		_research_storage_ralat(id, "NO GRID POWER")
 		return
 	var kos: Array = ResearchStorageRef.kos_bahan()
-	for b in kos:
-		if _inventori_bilangan(email, str(b.get("id", ""))) < int(b.get("diperlukan", 0)):
-			_research_storage_ralat(id, "bahan tak cukup: " + str(b.get("nama", b.get("id", ""))))
-			return
+	var senarai_storan := _research_storage_senarai_grid(kunci)
+	var simpanan_arrs: Array = []
+	for st_s in senarai_storan:
+		if typeof(st_s) == TYPE_DICTIONARY:
+			var simpanan = st_s.get("simpanan", [])
+			if typeof(simpanan) == TYPE_ARRAY:
+				simpanan_arrs.append(simpanan)
+	var kurang := ResearchStorageRef.kurang_storan(simpanan_arrs, kos)
+	if not kurang.is_empty():
+		var senarai_kurang: Array = []
+		for k in kurang:
+			senarai_kurang.append("%s x%d" % [str(k.get("nama", k.get("id", ""))), int(k.get("kurang", 0))])
+		_research_storage_ralat(id, "bahan tak cukup: " + ", ".join(senarai_kurang))
+		return
+	if not ResearchStorageRef.tolak_storan(simpanan_arrs, kos):
+		_research_storage_ralat(id, "bahan tak cukup")
+		return
 	var dibayar: Array = []
 	for b in kos:
-		var id_item := str(b.get("id", ""))
-		var jumlah := int(b.get("diperlukan", 0))
-		if not _tolak_bahan_inventori(email, id_item, jumlah):
-			for balik in dibayar:
-				_inventori_tambah(email, {"id": str(balik.get("id", "")), "nama": str(balik.get("nama", ""))}, int(balik.get("jumlah", 0)))
-			_hantar_inventori(id)
-			_research_storage_ralat(id, "bahan tak cukup")
-			return
-		dibayar.append({"id": id_item, "nama": str(b.get("nama", "")), "jumlah": jumlah})
+		dibayar.append({"id": str(b.get("id", "")), "nama": str(b.get("nama", "")), "jumlah": int(b.get("diperlukan", 0))})
 	if not ResearchStorageRef.mula(st, dibayar, Time.get_unix_time_from_system()):
-		for balik in dibayar:
-			_inventori_tambah(email, {"id": str(balik.get("id", "")), "nama": str(balik.get("nama", ""))}, int(balik.get("jumlah", 0)))
-		_hantar_inventori(id)
 		_research_storage_ralat(id, "tidak boleh mula")
 		return
 	_research_storage[kunci] = st
 	_masa_research_storage_siar = 0.0
 	_masa_research_storage_simpan = 0.0
 	_simpan_research_storage()
-	_hantar_inventori(id)
+	if not senarai_storan.is_empty():
+		_simpan_storage()
+		for st_s in senarai_storan:
+			if typeof(st_s) == TYPE_DICTIONARY:
+				_hantar_storage_state(Vector2(float(st_s.get("x", 0.0)), float(st_s.get("y", 0.0))))
 	_siar_research_storage()
 	for cid in _klien.keys():
 		if _klien[cid].get("siap", false):
 			_hantar(int(cid), {"type": "kesan", "kesan": "research_mula",
 				"id": ResearchStorageRef.ID_UNLOCK, "oleh": email, "aksi": "mula"})
-	print("[Server] Research %s dimulakan oleh %s (grid %s)" % [ResearchStorageRef.ID_UNLOCK, email, kunci])
+	print("[Server] Research %s dimulakan oleh %s guna Storage (grid %s)" % [ResearchStorageRef.ID_UNLOCK, email, kunci])
 
 func _research_storage_aksi(id: int, data: Dictionary) -> void:
 	var aksi := str(data.get("aksi", "")).to_lower()
