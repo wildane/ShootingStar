@@ -1,8 +1,11 @@
-[gd_scene format=3 uid="uid://bb27homypxltt"]
+[gd_scene load_steps=9 format=3 uid="uid://bb27homypxltt"]
 
 [ext_resource type="Script" uid="uid://i7d5awykg5dy" path="res://scene/level_3/build_system/research_table/ResearchTable_Actual.gd" id="1_in2yv"]
 [ext_resource type="Texture2D" uid="uid://c7rrkyppteq5a" path="res://scene/level_3/build_system/research_table/Image_334.png" id="1_ouk82"]
 [ext_resource type="Script" uid="uid://cm6wr4ttq07l0" path="res://scene/level_3/build_system/SaveComponent.gd" id="3_56oek"]
+[ext_resource type="Texture2D" path="res://scene/Item/0009Steel/Image_steel.png" id="4_steel"]
+[ext_resource type="Texture2D" path="res://scene/Item/0003RawSilica/Image_495.png" id="5_silika"]
+[ext_resource type="Texture2D" path="res://scene/level_3/build_system/storage/StorageIcon.svg" id="6_storage"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_in2yv"]
 size = Vector2(20, 12.5)
@@ -35,48 +38,267 @@ shape = SubResource("RectangleShape2D_ouk82")
 metadata/_edit_lock_ = true
 
 [node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=556105407]
-layer = 10
+layer = 200
 
-[node name="MenuUI" type="PanelContainer" parent="CanvasLayer" unique_id=708870154]
-clip_contents = true
-custom_minimum_size = Vector2(150, 130)
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -100.0
-offset_top = -65.0
-offset_right = 100.0
-offset_bottom = 65.0
+[node name="Pusat" type="CenterContainer" parent="CanvasLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-size_flags_horizontal = 6
-size_flags_vertical = 6
+mouse_filter = 2
 
-[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/MenuUI" unique_id=473264431]
+[node name="MenuUI" type="PanelContainer" parent="CanvasLayer/Pusat" unique_id=708870154]
+custom_minimum_size = Vector2(264, 472)
 layout_mode = 2
-alignment = 1
 
-[node name="Research Table" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer" unique_id=1675986307]
+[node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI" unique_id=473264431]
 layout_mode = 2
-size_flags_vertical = 3
+theme_override_constants/separation = 3
+
+[node name="Header" type="Control" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Tajuk" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/Header"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
 text = "Research Table"
 horizontal_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
 
-[node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer" unique_id=1106754589]
+[node name="LabelStatus" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/Header"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -110.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 7
+theme_override_colors/font_color = Color(0.5, 0.95, 0.62, 1)
+text = "READY"
+horizontal_alignment = 2
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="SenaraiResipi" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 262)
 layout_mode = 2
-size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 6
 
-[node name="ButtonTutup" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/HBoxContainer" unique_id=1087460265]
+[node name="KadStorageAccess" type="PanelContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi"]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+
+[node name="Baris" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Kiri" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="NamaResipi" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri"]
+custom_minimum_size = Vector2(78, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 10
+theme_override_colors/font_outline_color = Color(0.02, 0.04, 0.07, 1)
+theme_override_constants/outline_size = 1
+text = "Storage Access"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Bawah" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="IkonHasil" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 0
+texture = ExtResource("6_storage")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="Bahan" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Bahan1" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah/Bahan"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="IkonBahan1" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah/Bahan/Bahan1"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
 size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("4_steel")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="BilBahan1" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah/Bahan/Bahan1"]
+custom_minimum_size = Vector2(14, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 8
+text = "4/0"
+horizontal_alignment = 0
+
+[node name="Bahan2" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah/Bahan"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="IkonBahan2" type="TextureRect" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah/Bahan/Bahan2"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_silika")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="BilBahan2" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kiri/Bawah/Bahan/Bahan2"]
+custom_minimum_size = Vector2(14, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 8
+text = "2/0"
+horizontal_alignment = 0
+
+[node name="Kuantiti" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="LabelMasa" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kuantiti"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_font_sizes/font_size = 9
+theme_override_colors/font_color = Color(0.72, 0.86, 0.95, 1)
+text = "120s"
+horizontal_alignment = 1
+
+[node name="ButangCraftBaris" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris"]
+custom_minimum_size = Vector2(44, 26)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 8
+text = "RESEARCH"
+
+[node name="BarisCraft" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris"]
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="LabelUnit" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/BarisCraft"]
+custom_minimum_size = Vector2(22, 0)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 7
+text = "0%"
+horizontal_alignment = 1
+
+[node name="BarKemajuan" type="ProgressBar" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/BarisCraft"]
+custom_minimum_size = Vector2(44, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+show_percentage = false
+
+[node name="ButangCancel" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/BarisCraft"]
+custom_minimum_size = Vector2(46, 24)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 7
+text = "Cancel"
+
+[node name="HalamanResipi" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="ButangSebelum" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi"]
+custom_minimum_size = Vector2(20, 16)
+layout_mode = 2
+disabled = true
+theme_override_font_sizes/font_size = 8
+text = "<"
+
+[node name="LabelHalaman" type="Label" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 7
+text = "1/1"
+horizontal_alignment = 1
+
+[node name="ButangSeterusnya" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/HalamanResipi"]
+custom_minimum_size = Vector2(20, 16)
+layout_mode = 2
+disabled = true
+theme_override_font_sizes/font_size = 8
+text = ">"
+
+[node name="BekasKotakOutput" type="VBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 83)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="JarakOutput" type="Control" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="ButtonTutup" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer" unique_id=1087460265]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
 text = "Close"
 
-[node name="ButtonDemolish" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/HBoxContainer" unique_id=736575091]
+[node name="ButtonDemolish" type="Button" parent="CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer" unique_id=736575091]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
 text = "Demolish"
 
 [node name="SaveComponent" type="Node2D" parent="." unique_id=595081623]

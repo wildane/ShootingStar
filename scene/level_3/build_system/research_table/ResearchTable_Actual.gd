@@ -9,13 +9,22 @@ const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/Po
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PANEL_REPAIR := preload("res://scene/level_3/build_system/PanelRepair.gd")
 const ResearchDataRef := preload("res://scene/level_3/build_system/research_table/ResearchData.gd")
+const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
 const WARNA_CUKUP := Color(0.5, 0.95, 0.62, 1.0)
 const WARNA_KURANG := Color(1.0, 0.44, 0.44, 1.0)
 const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
 
-@onready var menu_ui = get_node_or_null("CanvasLayer/MenuUI") 
-@onready var butang_tutup = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
-@onready var butang_demolish = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
+@onready var menu_ui = get_node_or_null("CanvasLayer/Pusat/MenuUI")
+@onready var butang_tutup = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
+@onready var butang_demolish = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
+@onready var label_status = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/Header/LabelStatus")
+@onready var _kad_research = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess")
+@onready var _btn_research = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/ButangCraftBaris")
+@onready var _baris_craft = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/BarisCraft")
+@onready var _bar_progres = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/BarisCraft/BarKemajuan")
+@onready var _label_unit = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/BarisCraft/LabelUnit")
+@onready var _btn_cancel = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/BarisCraft/ButangCancel")
+@onready var _label_masa = get_node_or_null("CanvasLayer/Pusat/MenuUI/VBoxContainer/SenaraiResipi/KadStorageAccess/Baris/Kuantiti/LabelMasa")
 
 # 🔴 Tetapan Konfigurasi Dinamik
 var player_dekat: bool = false
@@ -41,12 +50,18 @@ var _research_progres_label: Label = null
 var _research_list_box: VBoxContainer = null
 var _research_error_label: Label = null
 var _research_sig: String = "<belum>"
+# Single player: logik Storage Access (Fasa 1). MP/MP-host tidak guna state ini.
+var _sp_aktif: bool = false
+var _research_sp: Dictionary = {}
+var _ui_tick_sp: float = 0.0
 
 func _ready():
 	# 1. Masuk group perabot
 	add_to_group("Furniture") 
 	add_to_group("ResearchTable")
 	_mp_klien = NetworkManager.aktif and not NetworkManager.mod_server
+	_sp_aktif = not NetworkManager.aktif and not NetworkManager.mod_server
+	_research_sp = ResearchStorageRef.state_baru()
 
 	# 2. Sediakan sambungan isyarat (signals)
 	if area_penderia:
@@ -65,6 +80,10 @@ func _ready():
 	_bina_panel_repair()
 	if _mp_klien:
 		_research_sediakan_ui()
+	if _sp_aktif:
+		_sedia_ui_research_sp()
+	else:
+		_sembunyi_ui_research_sp()
 	_kemas_kini_warna_visual()
 	PowerGridRef.daftar_perabot(self)
 
@@ -98,6 +117,7 @@ func set_power_status(status_elektrik: bool, pembekal: Node2D = null) -> void:
 	has_power = status_elektrik
 	inverter_pembekal = pembekal_baru
 	_kemas_kini_warna_visual()
+	_kemas_kini_ui_sp()
 
 # 🔴 Sistem Visual Feedback
 func _kemas_kini_warna_visual() -> void:
@@ -114,9 +134,11 @@ func _kemas_kini_warna_visual() -> void:
 
 ## Semasa pemain dekat, warna sentiasa diselaraskan: hijau bila berjalan kaki,
 ## padam serta-merta bila pemain menaiki kapal.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if player_dekat:
 		_kemas_kini_warna_visual()
+	if _sp_aktif:
+		_proses_research_sp(delta)
 
 # 🔴 Penderia Jarak Player
 func _on_body_entered(body: Node2D):
@@ -197,6 +219,7 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int):
 				KunciMenuSentuh.kunci(menu_ui)
 				Sfx.mainkan("menu_kajian", -7.0)
 				_segarkan_repair()
+				_kemas_kini_ui_sp()
 				if _mp_klien:
 					_research_hantar_mesej({"type": "research_buka"})
 		get_viewport().set_input_as_handled()
@@ -511,3 +534,139 @@ func research_ralat(mesej: String) -> void:
 
 func _exit_tree() -> void:
 	PowerGridRef.nyahdaftar_perabot(self)
+
+
+# ==========================================================
+# SINGLE PLAYER: RESEARCH STORAGE ACCESS (Fasa 1)
+# ==========================================================
+# Panel ikut gaya Kitchen (satu kad Storage Access, butang RESEARCH, bar
+# progres). Bahan diambil automatik dari beg/Storage zon bina yang sama
+# melalui BahanBinaan. MP tidak menggunakan UI atau logik ini.
+
+func _sedia_ui_research_sp() -> void:
+	if _btn_research and not _btn_research.pressed.is_connected(_mula_research_sp):
+		_btn_research.pressed.connect(_mula_research_sp)
+	if _btn_cancel and not _btn_cancel.pressed.is_connected(_batal_research_sp):
+		_btn_cancel.pressed.connect(_batal_research_sp)
+	if _btn_research:
+		_btn_research.text = "RESEARCH"
+	var pager := menu_ui.get_node_or_null("VBoxContainer/HalamanResipi") if menu_ui != null else null
+	if pager != null:
+		for nama in ["ButangSebelum", "ButangSeterusnya"]:
+			var b := pager.get_node_or_null(nama) as Button
+			if b != null:
+				b.disabled = true
+	_kemas_kini_ui_sp()
+
+func _sembunyi_ui_research_sp() -> void:
+	if menu_ui == null:
+		return
+	for laluan in ["VBoxContainer/SenaraiResipi", "VBoxContainer/HalamanResipi",
+			"VBoxContainer/BekasKotakOutput", "VBoxContainer/JarakOutput",
+			"VBoxContainer/Header/LabelStatus"]:
+		var nod := menu_ui.get_node_or_null(laluan) as Control
+		if nod != null:
+			nod.visible = false
+
+func _cukup_bahan_sp() -> bool:
+	for b in ResearchStorageRef.kos_bahan():
+		if BahanBinaan.bilangan_tersedia(self, str(b.get("id", ""))) < int(b.get("diperlukan", 0)):
+			return false
+	return true
+
+func _status_sp() -> String:
+	if not has_power:
+		return "NO GRID POWER"
+	if ResearchStorageRef.sudah_unlock(_research_sp):
+		return "COMPLETED"
+	if ResearchStorageRef.sedang_aktif(_research_sp):
+		return "RESEARCHING"
+	if not _cukup_bahan_sp():
+		return "NEED MATERIALS"
+	return "READY"
+
+func _kemas_kini_ui_sp() -> void:
+	if not _sp_aktif or _research_sp.is_empty():
+		return
+	var status := _status_sp()
+	if label_status != null:
+		label_status.text = status
+		var warna := Color(0.5, 0.95, 0.62, 1.0)
+		match status:
+			"NO GRID POWER":
+				warna = Color(1.0, 0.69, 0.35, 1.0)
+			"NEED MATERIALS":
+				warna = Color(1.0, 0.44, 0.44, 1.0)
+			"RESEARCHING":
+				warna = Color(0.72, 0.86, 0.95, 1.0)
+		label_status.add_theme_color_override("font_color", warna)
+	var kos: Array = ResearchStorageRef.kos_bahan()
+	for i in mini(2, kos.size()):
+		var b: Dictionary = kos[i]
+		var lbl := _kad_research.get_node_or_null("Baris/Kiri/Bawah/Bahan/Bahan%d/BilBahan%d" % [i + 1, i + 1]) as Label if _kad_research != null else null
+		if lbl == null:
+			continue
+		var perlu: int = int(b.get("diperlukan", 0))
+		var ada: int = BahanBinaan.bilangan_tersedia(self, str(b.get("id", "")))
+		lbl.text = "%d/%d" % [perlu, ada]
+		lbl.add_theme_color_override("font_color", WARNA_KURANG if ada < perlu else WARNA_MAKLUMAT)
+	var aktif: bool = ResearchStorageRef.sedang_aktif(_research_sp)
+	var selesai: bool = ResearchStorageRef.sudah_unlock(_research_sp)
+	var progres: float = ResearchStorageRef.progres(_research_sp)
+	if _label_masa != null:
+		if selesai:
+			_label_masa.text = "DONE"
+		elif aktif:
+			_label_masa.text = "%ds" % ceili(maxf(0.0, ResearchStorageRef.MASA - float(_research_sp.get("masa", 0.0))))
+		else:
+			_label_masa.text = "%ds" % int(ResearchStorageRef.MASA)
+	if _bar_progres != null:
+		_bar_progres.value = progres * 100.0
+	if _label_unit != null:
+		_label_unit.text = "%d%%" % roundi(progres * 100.0)
+	if _baris_craft != null:
+		_baris_craft.visible = aktif or selesai
+	if _btn_cancel != null:
+		_btn_cancel.visible = aktif
+	if _btn_research != null:
+		_btn_research.visible = not aktif and not selesai
+		_btn_research.text = "RESEARCH"
+		_btn_research.disabled = (not has_power) or (not _cukup_bahan_sp()) or REPAIR.rosak(self)
+
+func _proses_research_sp(delta: float) -> void:
+	if ResearchStorageRef.sedang_aktif(_research_sp):
+		var siap := ResearchStorageRef.kemajukan(_research_sp, delta, has_power)
+		if siap:
+			_kemas_kini_ui_sp()
+	_ui_tick_sp += delta
+	if _ui_tick_sp >= 0.05:
+		_ui_tick_sp = 0.0
+		if menu_ui != null and menu_ui.visible:
+			_kemas_kini_ui_sp()
+
+func _mula_research_sp() -> void:
+	if not _sp_aktif:
+		return
+	if not ResearchStorageRef.boleh_mula(_research_sp, has_power, _cukup_bahan_sp()):
+		_kemas_kini_ui_sp()
+		return
+	if REPAIR.rosak(self):
+		return
+	if not BahanBinaan.tolak_bahan(self, ResearchStorageRef.kos_bahan()):
+		_kemas_kini_ui_sp()
+		return
+	ResearchStorageRef.mula(_research_sp)
+	_kemas_kini_ui_sp()
+
+func _batal_research_sp() -> void:
+	if not _sp_aktif:
+		return
+	ResearchStorageRef.batal(_research_sp)
+	_kemas_kini_ui_sp()
+
+func get_data_simpanan_tambahan() -> Dictionary:
+	return ResearchStorageRef.data_simpan(_research_sp)
+
+func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
+	_research_sp = ResearchStorageRef.pakai_data_simpan(data)
+	_kemas_kini_ui_sp()
