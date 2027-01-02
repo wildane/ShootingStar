@@ -13,6 +13,8 @@ const BIL_SLOT: int = 5
 static var _peta_bahan: Dictionary = {}
 static var _peta_item: Dictionary = {} # laluan item -> data (id/nama/ikon/scene_path)
 static var _sedia: bool = false
+## Fasa 3A: server/client MP set true bila unlock Storage Access aktif.
+static var mp_storage_unlock: bool = false
 # Cache senarai Storage zon sama: UI perabot memanggil bilangan_tersedia
 # berpuluh kali semasa buka menu dan setiap 50 ms semasa menu terbuka, jadi
 # carian grup + BFS zon_sama tidak perlu diulang selagi grid dan Storage sama.
@@ -55,7 +57,8 @@ static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF, u
 	if not untuk_simpanan:
 		var nm = sumber.get_node_or_null("/root/NetworkManager")
 		if nm != null and (bool(nm.get("aktif")) or bool(nm.get("mod_server"))):
-			return hasil
+			if not mp_storage_unlock or not _mp_perabot_storage_dibenarkan(sumber):
+				return hasil
 	var pokok := sumber.get_tree()
 	if pokok == null:
 		return hasil
@@ -156,6 +159,14 @@ static func tolak_bahan(sumber: Node, senarai: Array, pos_rujukan: Vector2 = Vec
 			inv.kemas_kini_selepas_batch()
 	return true
 
+
+## Skop Fasa 3A: hanya Smelter, Fabricator, Kitchen dan Upgrade Station.
+static func _mp_perabot_storage_dibenarkan(sumber: Node) -> bool:
+	if not is_instance_valid(sumber) or not (sumber is Node):
+		return false
+	if sumber.is_in_group("UpgradeStation") or sumber.is_in_group("Smelter") or sumber.is_in_group("Kitchen"):
+		return true
+	return str(sumber.get("nama_stesen")) in ["Smelter", "Fabricator", "Kitchen"]
 
 static func _perlu(data: Dictionary) -> int:
 	if data.has("diperlukan"):

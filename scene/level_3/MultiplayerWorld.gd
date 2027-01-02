@@ -3263,6 +3263,12 @@ func _main_kesan_research_storage_state(data: Dictionary) -> void:
 	var senarai = data.get("senarai", [])
 	if not (senarai is Array):
 		return
+	var unlock_aktif := false
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and bool(e.get("unlock", false)):
+			unlock_aktif = true
+			break
+	BahanBinaan.mp_storage_unlock = unlock_aktif
 	for s in get_tree().get_nodes_in_group("ResearchTable"):
 		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
 			continue

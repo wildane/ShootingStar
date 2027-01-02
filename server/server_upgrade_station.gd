@@ -143,19 +143,12 @@ func _upgrade_station_bina(id: int, data: Dictionary) -> void:
 			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
 	var kos: Array = UpgradeStationActualRef.kos_bina_data()
-	for d in kos:
-		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
-			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup: " + str(d["id"])})
-			return
-	var ditolak: Array = []
-	for d in kos:
-		if _tolak_bahan_inventori(email, str(d["id"]), int(d["jumlah"])):
-			ditolak.append(d)
-		else:
-			for balik in ditolak:
-				_inventori_tambah(email, balik, int(balik["jumlah"]))
-			_hantar_inventori(id)
-			return
+	if not _mp_bahan_cukup(email, kos, pos):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
+	if not _mp_bahan_tolak(email, kos, pos, id):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
 	var scene := load(SCENE_UPGRADE_STATION) as PackedScene
 	if scene == null:
 		for d in kos:
@@ -214,19 +207,12 @@ func _upgrade_station_repair(id: int, data: Dictionary) -> void:
 	if not RepairStrukturRef.rosak(nod):
 		return
 	var kos := RepairStrukturRef.kos_repair(nod, _faktor_repair_struktur_email(email))
-	for d in kos:
-		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
-			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
-			return
-	var ditolak: Array = []
-	for d in kos:
-		if _tolak_bahan_inventori(email, str(d.get("id", "")), int(d.get("diperlukan", 0))):
-			ditolak.append(d)
-		else:
-			for balik in ditolak:
-				_inventori_tambah(email, balik, int(balik.get("diperlukan", 0)))
-			_hantar_inventori(id)
-			return
+	if not _mp_bahan_cukup(email, kos, nod):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
+	if not _mp_bahan_tolak(email, kos, nod, id):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
 	var hp_maks := RepairStrukturRef.hp_maks(nod)
 	nod.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
 	for s in _upgrade_station:

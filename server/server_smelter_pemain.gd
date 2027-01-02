@@ -420,7 +420,7 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 		var unit_beg := 99
 		for b in r.get("bahan", []):
 			var perlu := maxi(1, int(b.get("kuantiti", 1)))
-			unit_beg = mini(unit_beg, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
+			unit_beg = mini(unit_beg, int(floor(float(_mp_bahan_bilangan(email, str(b.get("id", "")), _smelter_pemain_nod(s))) / float(perlu))))
 		unit_beg = maxi(0, unit_beg)
 		var dapat: int = _maks_unit_ruang(s, r, mini(minta, unit_kotak + unit_beg))
 		if dapat <= 0:
@@ -429,34 +429,12 @@ func _smelter_pemain_aksi(id: int, data: Dictionary, pos: Vector2, s: Dictionary
 			return
 		# Guna bahan yang sudah ada dalam kotak dahulu; tarik baki dari beg.
 		var perlu_beg: int = maxi(0, dapat - unit_kotak)
-		var semua_cukup := true
-		for b in r.get("bahan", []):
-			if _stok_inventori(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)) * perlu_beg:
-				semua_cukup = false
-				break
-		if not semua_cukup:
+		if not _mp_bahan_cukup(email, _mp_kos_darab(r.get("bahan", []), perlu_beg), _smelter_pemain_nod(s)):
 			_hantar_inventori(id)
 			_simpan_smelter_pemain()
 			_hantar_smelter_pemain_state(s)
 			return
-		var ditolak: Array = []
-		var perlu_jenis := 0
-		for b in r.get("bahan", []):
-			var id_b := str(b.get("id", ""))
-			var jum := int(b.get("kuantiti", 1)) * perlu_beg
-			if jum <= 0:
-				continue
-			perlu_jenis += 1
-			if _tolak_bahan_inventori(email, id_b, jum):
-				ditolak.append({"id": id_b, "jum": jum})
-		if ditolak.size() < perlu_jenis:
-			for b in r.get("bahan", []):
-				var id_b := str(b.get("id", ""))
-				if id_b == "":
-					continue
-				for d in ditolak:
-					if str(d["id"]) == id_b and int(d["jum"]) > 0:
-						_inventori_tambah(email, {"id": id_b, "nama": str(b.get("nama", "Item")), "ikon_path": str(b.get("ikon", "")), "scene_path": str(b.get("scene_path", ""))}, int(d["jum"]))
+		if not _mp_bahan_tolak(email, _mp_kos_darab(r.get("bahan", []), perlu_beg), _smelter_pemain_nod(s), id):
 			_hantar_inventori(id)
 			_simpan_smelter_pemain()
 			_hantar_smelter_pemain_state(s)
@@ -524,19 +502,12 @@ func _smelter_bina(id: int, data: Dictionary) -> void:
 			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"})
 			return
 	var kos: Array = SmelterActualRef.kos_bina_data()
-	for d in kos:
-		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
-			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup: " + str(d["id"])})
-			return
-	var ditolak: Array = []
-	for d in kos:
-		if _tolak_bahan_inventori(email, str(d["id"]), int(d["jumlah"])):
-			ditolak.append(d)
-		else:
-			for balik in ditolak:
-				_inventori_tambah(email, balik, int(balik["jumlah"]))
-			_hantar_inventori(id)
-			return
+	if not _mp_bahan_cukup(email, kos, pos):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
+	if not _mp_bahan_tolak(email, kos, pos, id):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
 	var scene := load("res://scene/level_3/build_system/smelter/Smelter_Actual.tscn") as PackedScene
 	if scene == null:
 		for d in kos:
@@ -658,19 +629,12 @@ func _smelter_repair(id: int, data: Dictionary) -> void:
 	if not RepairStrukturRef.rosak(smelter):
 		return
 	var kos := RepairStrukturRef.kos_repair(smelter, _faktor_repair_struktur_email(email))
-	for d in kos:
-		if _inventori_bilangan(email, str(d.get("id", ""))) < int(d.get("diperlukan", 0)):
-			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
-			return
-	var ditolak: Array = []
-	for d in kos:
-		if _tolak_bahan_inventori(email, str(d.get("id", "")), int(d.get("diperlukan", 0))):
-			ditolak.append(d)
-		else:
-			for balik in ditolak:
-				_inventori_tambah(email, balik, int(balik.get("diperlukan", 0)))
-			_hantar_inventori(id)
-			return
+	if not _mp_bahan_cukup(email, kos, smelter):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
+	if not _mp_bahan_tolak(email, kos, smelter, id):
+		_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup"})
+		return
 	var hp_maks := RepairStrukturRef.hp_maks(smelter)
 	smelter.set_meta(RepairStrukturRef.KUNCI_HP, hp_maks)
 	for s in _smelter_pemain:

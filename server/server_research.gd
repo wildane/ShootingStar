@@ -7,7 +7,6 @@ extends "res://server/server_kitchen.gd"
 
 const ResearchDataRef := preload("res://scene/level_3/build_system/research_table/ResearchData.gd")
 const ResearchActualRef := preload("res://scene/level_3/build_system/research_table/ResearchTable_Actual.gd")
-const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
 const FAIL_RESEARCH := "user://research_state.json"
 const FAIL_RESEARCH_PLAN := "user://research_plan_state.json"
 const FAIL_RESEARCH_STORAGE := "user://research_storage_state.json"
@@ -576,8 +575,17 @@ func _research_snapshot_plan() -> Array:
 # ----------------------------------------------------------
 # Fasa 2A: Research Storage Access per rangkaian PowerGrid
 # ----------------------------------------------------------
+func _kemas_unlock_research_storage() -> void:
+	var aktif := false
+	for k in _research_storage.keys():
+		if ResearchStorageRef.sudah_unlock(ResearchStorageRef.bersih_state(_research_storage[k])):
+			aktif = true
+			break
+	_research_storage_unlock_aktif = aktif
+
 func _muat_research_storage() -> void:
 	_research_storage.clear()
+	_research_storage_unlock_aktif = false
 	if not FileAccess.file_exists(FAIL_RESEARCH_STORAGE):
 		return
 	var f := FileAccess.open(FAIL_RESEARCH_STORAGE, FileAccess.READ)
@@ -592,6 +600,7 @@ func _muat_research_storage() -> void:
 		if kunci == "":
 			continue
 		_research_storage[kunci] = ResearchStorageRef.pakai_data_simpan(data[k])
+	_kemas_unlock_research_storage()
 	print("[Server] %d state research storage dimuatkan" % _research_storage.size())
 
 func _simpan_research_storage() -> void:
@@ -739,6 +748,7 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 		_research_storage_ralat(id, "tidak boleh mula")
 		return
 	_research_storage[kunci] = st
+	_kemas_unlock_research_storage()
 	_masa_research_storage_siar = 0.0
 	_masa_research_storage_simpan = 0.0
 	_simpan_research_storage()
@@ -783,6 +793,7 @@ func _tick_research_storage(delta: float) -> void:
 			ada_siap = true
 			_simpan_research_storage()
 			print("[Server] Research %s selesai (grid %s)" % [ResearchStorageRef.ID_UNLOCK, str(k)])
+	_kemas_unlock_research_storage()
 	if ada_siap:
 		_masa_research_storage_siar = 0.0
 		_siar_research_storage()

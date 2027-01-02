@@ -2,10 +2,12 @@ extends "res://server/server_turret.gd"
 
 ## Modul storage dikongsi server: simpan/muat, plan, bina, baiki, hancur, roboh dan aksi.
 
+const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
 const FAIL_STORAGE := "user://storage_state.json"
 const FAIL_STORAGE_PLAN := "user://storage_plan_state.json"
 var _storage: Array = []
 var _plan_storage: Array = [] # Array of {x, y}
+var _research_storage_unlock_aktif: bool = false
 
 # ==========================================================
 # STORAGE DIKONGSI (server-authoritative)
@@ -800,3 +802,136 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 		return
 	_hantar(id, _storage_data(state))
 	_hantar_inventori(id)
+
+
+# ----------------------------------------------------------
+# Fasa 3A: akses Storage MP untuk perabot terpilih selepas unlock
+# ----------------------------------------------------------
+func _mp_storage_zon_sama(rujukan) -> Array:
+	if not _research_storage_unlock_aktif:
+		return []
+	if _dunia == null or not is_instance_valid(_dunia):
+		return []
+	var pos: Vector2
+	if rujukan is Node2D and is_instance_valid(rujukan):
+		pos = (rujukan as Node2D).global_position
+	elif rujukan is Vector2:
+		pos = rujukan
+	else:
+		return []
+	var pokok := _dunia.get_tree()
+	var grid := pokok.get_first_node_in_group("BuildGrid")
+	if grid == null or not grid.has_method("zon_sama"):
+		return []
+	var calon: Array = []
+	for n in pokok.get_nodes_in_group("Storage"):
+		if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		var st := _storage_cari((n as Node2D).global_position)
+		if st.is_empty():
+			continue
+		var sudah := false
+		for c in calon:
+			if is_same(c["st"], st):
+				sudah = true
+				break
+		if not sudah:
+			calon.append({"st": st, "pos": (n as Node2D).global_position})
+	var hasil: Array = []
+	if grid.has_method("zon_komponen") and grid.has_method("sel_dunia"):
+		var komp: Dictionary = grid.zon_komponen(pos)
+		for c in calon:
+			if komp.has(grid.sel_dunia(c["pos"])):
+				hasil.append(c["st"])
+	else:
+		for c in calon:
+			if grid.zon_sama(pos, c["pos"]):
+				hasil.append(c["st"])
+	return hasil
+
+func _mp_kos_darab(bahan: Array, unit: int) -> Array:
+	var hasil: Array = []
+	if unit <= 0:
+		return hasil
+	for b in bahan:
+		if typeof(b) != TYPE_DICTIONARY:
+			continue
+		var perlu := maxi(1, int(b.get("kuantiti", 1))) * unit
+		if perlu <= 0:
+			continue
+		hasil.append({
+			"id": str(b.get("id", "")),
+			"nama": str(b.get("nama", "")),
+			"diperlukan": perlu,
+			"ikon": str(b.get("ikon", "")),
+			"scene_path": str(b.get("scene_path", "")),
+		})
+	return hasil
+
+func _mp_kos_norm(senarai: Array) -> Array:
+	var hasil: Array = []
+	for d in senarai:
+		if typeof(d) != TYPE_DICTIONARY:
+			continue
+		var perlu := int(d.get("diperlukan", d.get("kuantiti", d.get("jumlah", 0))))
+		if perlu <= 0:
+			continue
+		hasil.append({
+			"id": str(d.get("id", "")),
+			"nama": str(d.get("nama", "")),
+			"diperlukan": perlu,
+			"ikon": d.get("ikon", ""),
+			"scene_path": str(d.get("scene_path", "")),
+		})
+	return hasil
+
+func _mp_bahan_arrs(rujukan) -> Array:
+	var arrs: Array = []
+	for st in _mp_storage_zon_sama(rujukan):
+		if typeof(st) != TYPE_DICTIONARY:
+			continue
+		var simpanan = st.get("simpanan", [])
+		if typeof(simpanan) != TYPE_ARRAY:
+			simpanan = []
+			st["simpanan"] = simpanan
+		arrs.append(simpanan)
+	return arrs
+
+func _mp_bahan_bilangan(email: String, id_item: String, rujukan = null) -> int:
+	var inv: Array = _konteks_inventori_email(email)
+	var jumlah := int(ResearchStorageRef.stok_inventori(inv).get(id_item, 0))
+	var arrs := _mp_bahan_arrs(rujukan)
+	if not arrs.is_empty():
+		jumlah += int(ResearchStorageRef.stok_storan(arrs).get(id_item, 0))
+	return jumlah
+
+func _mp_bahan_cukup(email: String, kos: Array, rujukan = null) -> bool:
+	var inv: Array = _konteks_inventori_email(email)
+	var arrs := _mp_bahan_arrs(rujukan)
+	return ResearchStorageRef.cukup_bahan_mp(inv, arrs, _mp_kos_norm(kos))
+
+func _mp_bahan_tolak(email: String, kos: Array, rujukan = null, id_klien: int = -1) -> bool:
+	var inv: Array = _konteks_inventori_email(email)
+	var stor := _mp_storage_zon_sama(rujukan)
+	var arrs: Array = []
+	for st in stor:
+		var simpanan = st.get("simpanan", [])
+		if typeof(simpanan) != TYPE_ARRAY:
+			simpanan = []
+			st["simpanan"] = simpanan
+		arrs.append(simpanan)
+	if not ResearchStorageRef.tolak_bahan_mp(inv, arrs, _mp_kos_norm(kos)):
+		return false
+	_inventori_klien[email] = inv
+	_inventori_kotor = true
+	_simpan_inventori()
+	if id_klien >= 0:
+		_hantar_inventori(id_klien)
+	if not stor.is_empty():
+		_simpan_storage()
+		for st in stor:
+			if typeof(st) == TYPE_DICTIONARY:
+				_hantar_storage_state(Vector2(float(st.get("x", 0.0)), float(st.get("y", 0.0))))
+	return true

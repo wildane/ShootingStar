@@ -98,6 +98,17 @@ func _pos_smelter_neutral() -> Vector2:
 				return (n as Node2D).global_position
 	return Vector2.ZERO
 
+func _smelter_base_rujukan():
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("Smelter"):
+			if not is_instance_valid(n) or not (n is Node2D):
+				continue
+			if bool(n.get_meta("server_spawned", false)):
+				continue
+			if str(n.get("nama_stesen")) == "Smelter":
+				return n as Node2D
+	return _pos_smelter_neutral()
+
 func _tick_smelter(delta: float) -> void:
 	if _klien.is_empty() or not bool(_smelter.get("sedang", false)):
 		_masa_smelter_lalu = 0.0
@@ -219,7 +230,7 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 		var unit_beg := 99
 		for b in r.get("bahan", []):
 			var perlu := maxi(1, int(b.get("kuantiti", 1)))
-			unit_beg = mini(unit_beg, int(floor(float(_stok_inventori(email, str(b.get("id", "")))) / float(perlu))))
+			unit_beg = mini(unit_beg, int(floor(float(_mp_bahan_bilangan(email, str(b.get("id", "")), _smelter_base_rujukan())) / float(perlu))))
 		unit_beg = maxi(0, unit_beg)
 		var dapat: int = _maks_unit_ruang(_smelter, r, mini(minta, unit_kotak + unit_beg))
 		if dapat <= 0:
@@ -227,35 +238,11 @@ func _smelter_aksi(id: int, data: Dictionary) -> void:
 			return
 		# Guna bahan yang sudah ada dalam kotak dahulu; tarik baki dari beg.
 		var perlu_beg: int = maxi(0, dapat - unit_kotak)
-		var semua_cukup := true
-		for b in r.get("bahan", []):
-			if _stok_inventori(email, str(b.get("id", ""))) < int(b.get("kuantiti", 1)) * perlu_beg:
-				semua_cukup = false
-				break
-		if not semua_cukup:
+		if not _mp_bahan_cukup(email, _mp_kos_darab(r.get("bahan", []), perlu_beg), _smelter_base_rujukan()):
 			_hantar_inventori(id)
 			_hantar_smelter()
 			return
-		var ditolak: Array = []
-		var perlu_jenis := 0
-		for b in r.get("bahan", []):
-			var id_b := str(b.get("id", ""))
-			var jum := int(b.get("kuantiti", 1)) * perlu_beg
-			if jum <= 0:
-				continue
-			perlu_jenis += 1
-			if _tolak_bahan_inventori(email, id_b, jum):
-				ditolak.append({"id": id_b, "jum": jum})
-		# Kalau ada bahan gagal ditolak (jarang), pulangkan semua yang ditolak.
-		if ditolak.size() < perlu_jenis:
-			for b in r.get("bahan", []):
-				var id_b := str(b.get("id", ""))
-				if id_b == "":
-					continue
-				# Pulangkan jumlah penuh yang sudah ditolak (nama asal resipi).
-				for d in ditolak:
-					if str(d["id"]) == id_b and int(d["jum"]) > 0:
-						_inventori_tambah(email, {"id": id_b, "nama": str(b.get("nama", "Item")), "ikon_path": str(b.get("ikon", "")), "scene_path": str(b.get("scene_path", ""))}, int(d["jum"]))
+		if not _mp_bahan_tolak(email, _mp_kos_darab(r.get("bahan", []), perlu_beg), _smelter_base_rujukan(), id):
 			_hantar_inventori(id)
 			_hantar_smelter()
 			return
