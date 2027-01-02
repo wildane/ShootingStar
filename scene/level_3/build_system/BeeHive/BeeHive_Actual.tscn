@@ -33,45 +33,81 @@ layer = 10
 
 [node name="MenuUI" type="PanelContainer" parent="CanvasLayer"]
 clip_contents = true
-custom_minimum_size = Vector2(150, 130)
+custom_minimum_size = Vector2(264, 472)
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -100.0
-offset_top = -65.0
-offset_right = 100.0
-offset_bottom = 65.0
+offset_left = -132.0
+offset_top = -236.0
+offset_right = 132.0
+offset_bottom = 236.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CanvasLayer/MenuUI"]
 layout_mode = 2
-alignment = 1
+theme_override_constants/separation = 3
 
-[node name="Title" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
+[node name="Header" type="Control" parent="CanvasLayer/MenuUI/VBoxContainer"]
+custom_minimum_size = Vector2(0, 18)
 layout_mode = 2
+mouse_filter = 2
+
+[node name="Tajuk" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer/Header"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
 text = "Bee Hive"
 horizontal_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="LabelStatus" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 7
 text = "Power: OFFLINE"
 horizontal_alignment = 1
 
-[node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+[node name="LabelJumlah" type="Label" parent="CanvasLayer/MenuUI/VBoxContainer"]
 layout_mode = 2
-alignment = 1
+theme_override_font_sizes/font_size = 8
+theme_override_colors/font_color = Color(0.72, 0.86, 0.95, 1)
+text = "Active workers: 0 / 19"
+horizontal_alignment = 1
 
-[node name="ButtonTutup" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/HBoxContainer"]
+[node name="ScrollContainer" type="ScrollContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SenaraiKoloni" type="VBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer/ScrollContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="HBoxContainer" type="HBoxContainer" parent="CanvasLayer/MenuUI/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="ButtonTutup" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/HBoxContainer"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
 text = "Close"
 
 [node name="ButtonDemolish" type="Button" parent="CanvasLayer/MenuUI/VBoxContainer/HBoxContainer"]
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
 text = "Demolish"
 
 [node name="SaveComponent" type="Node2D" parent="."]

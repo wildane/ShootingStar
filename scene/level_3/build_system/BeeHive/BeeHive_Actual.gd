@@ -8,6 +8,18 @@ const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
 const DialogSahkan := preload("res://scene/ui/DialogSahkan.gd")
 const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
+
+## Data koloni untuk panel pekerja (baca sahaja, tiada tugasan lagi).
+const KOLONI: Array[Dictionary] = [
+	{"id": "amber", "nama": "Amber", "kapasiti": 6, "kunci": "bee_worker_amber", "ikon_path": "res://scene/Item/0019AmberBeeHead/Image_amber_bee_head.png"},
+	{"id": "nila", "nama": "Nila", "kapasiti": 8, "kunci": "bee_worker_nila", "ikon_path": "res://scene/Item/0023NilaBeeHead/Image_nila_bee_head.png"},
+	{"id": "magma", "nama": "Magma", "kapasiti": 5, "kunci": "bee_worker_magma", "ikon_path": "res://scene/Item/0027MagmaBeeHead/Image_magma_bee_head.png"},
+]
+const STATUS_PEKERJA: String = "Idle"
+const WARNA_AKTIF := Color(0.5, 0.95, 0.62, 1.0)
+const WARNA_TERKUNCI := Color(1.0, 0.44, 0.44, 1.0)
+const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
 
 @onready var sprite = get_node_or_null("Sprite2D")
 @onready var area_penderia = get_node_or_null("Area2D")
@@ -15,6 +27,8 @@ const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/Po
 @onready var label_status = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/LabelStatus")
 @onready var butang_tutup = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonTutup")
 @onready var butang_demolish = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/HBoxContainer/ButtonDemolish")
+@onready var senarai_koloni_box = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/ScrollContainer/SenaraiKoloni")
+@onready var label_jumlah = get_node_or_null("CanvasLayer/MenuUI/VBoxContainer/LabelJumlah")
 
 @export var power_required: float = 30.0
 var has_power: bool = false
@@ -36,6 +50,7 @@ func _ready() -> void:
 	if butang_demolish: butang_demolish.pressed.connect(_on_butang_demolish_pressed)
 	_kemas_kini_warna_visual()
 	_kemas_kini_label_status()
+	_segarkan_senarai_pekerja()
 	PowerGridRef.daftar_perabot(self)
 
 func _exit_tree() -> void:
@@ -156,16 +171,140 @@ func _on_area_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -
 			return
 		if menu_ui:
 			if menu_ui.visible:
-				Sfx.mainkan("menu_tutup", -7.0)
-			menu_ui.visible = !menu_ui.visible
-			if menu_ui.visible:
-				KunciMenuSentuh.kunci(menu_ui)
-				Sfx.mainkan("menu_cas", -7.0)
+				_tutup_panel()
+			else:
+				_buka_panel()
 		get_viewport().set_input_as_handled()
 
-func _on_butang_tutup_pressed() -> void:
+## Unlock worker ikut koloni (state research sedia ada, sesi SP/MP).
+static func koloni_unlock(kunci: String) -> bool:
+	return ResearchStorageRef.ada_unlock_sesi(kunci)
+
+static func senarai_koloni() -> Array:
+	return KOLONI.duplicate(true)
+
+static func kapasiti_koloni(koloni_id: String) -> int:
+	for k in KOLONI:
+		if str(k["id"]) == koloni_id:
+			return int(k["kapasiti"])
+	return 0
+
+## Nama pekerja bagi satu koloni (data tetap, semua status Idle).
+static func pekerja_koloni(koloni_id: String) -> Array:
+	var hasil: Array = []
+	for k in KOLONI:
+		if str(k["id"]) == koloni_id:
+			if not koloni_unlock(str(k["kunci"])):
+				return hasil
+			for i in int(k["kapasiti"]):
+				hasil.append({"nama": "%s Worker %d" % [str(k["nama"]), i + 1],
+					"koloni": str(k["nama"]), "status": STATUS_PEKERJA})
+			break
+	return hasil
+
+func _buka_panel() -> void:
+	if menu_ui == null:
+		return
+	_segarkan_senarai_pekerja()
+	menu_ui.show()
+	KunciMenuSentuh.kunci(menu_ui)
+	Sfx.mainkan("menu_cas", -7.0)
+
+func _tutup_panel() -> void:
+	if menu_ui != null:
+		menu_ui.hide()
 	Sfx.mainkan("menu_tutup", -7.0)
-	if menu_ui: menu_ui.hide()
+
+func _on_butang_tutup_pressed() -> void:
+	_tutup_panel()
+
+## Bina semula senarai koloni dan pekerja daripada unlock semasa (baca sahaja).
+func _segarkan_senarai_pekerja() -> void:
+	if senarai_koloni_box == null:
+		return
+	for anak in senarai_koloni_box.get_children():
+		senarai_koloni_box.remove_child(anak)
+		anak.queue_free()
+	var jumlah_aktif := 0
+	var jumlah_kapasiti := 0
+	for k in KOLONI:
+		var nama := str(k["nama"])
+		var kap := int(k["kapasiti"])
+		var unlocked: bool = koloni_unlock(str(k["kunci"]))
+		jumlah_kapasiti += kap
+		var kad := PanelContainer.new()
+		kad.name = "Koloni" + nama
+		kad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		kad.mouse_filter = Control.MOUSE_FILTER_PASS
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		kad.add_child(v)
+		var baris := HBoxContainer.new()
+		baris.add_theme_constant_override("separation", 6)
+		v.add_child(baris)
+		var ikon := TextureRect.new()
+		ikon.name = "IkonKoloni"
+		ikon.custom_minimum_size = Vector2(22, 22)
+		ikon.texture = load(str(k["ikon_path"]))
+		ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		baris.add_child(ikon)
+		var nama_lbl := Label.new()
+		nama_lbl.name = "NamaKoloni"
+		nama_lbl.text = nama
+		nama_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nama_lbl.add_theme_font_size_override("font_size", 10)
+		baris.add_child(nama_lbl)
+		var status_lbl := Label.new()
+		status_lbl.name = "StatusKoloni"
+		status_lbl.add_theme_font_size_override("font_size", 8)
+		if unlocked:
+			status_lbl.text = "Active: %d / %d" % [kap, kap]
+			status_lbl.add_theme_color_override("font_color", WARNA_AKTIF)
+			jumlah_aktif += kap
+		else:
+			status_lbl.text = "Locked"
+			status_lbl.add_theme_color_override("font_color", WARNA_TERKUNCI)
+		baris.add_child(status_lbl)
+		var kap_lbl := Label.new()
+		kap_lbl.name = "KapasitiKoloni"
+		kap_lbl.text = "Capacity: %d" % kap
+		kap_lbl.add_theme_font_size_override("font_size", 8)
+		kap_lbl.add_theme_color_override("font_color", WARNA_MAKLUMAT)
+		v.add_child(kap_lbl)
+		var senarai := VBoxContainer.new()
+		senarai.name = "SenaraiPekerja"
+		senarai.add_theme_constant_override("separation", 1)
+		v.add_child(senarai)
+		if unlocked:
+			for i in kap:
+				var row := HBoxContainer.new()
+				row.name = "Pekerja%d" % (i + 1)
+				row.add_theme_constant_override("separation", 4)
+				senarai.add_child(row)
+				var p_nama := Label.new()
+				p_nama.name = "NamaPekerja"
+				p_nama.text = "%s Worker %d" % [nama, i + 1]
+				p_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				p_nama.add_theme_font_size_override("font_size", 8)
+				row.add_child(p_nama)
+				var p_kol := Label.new()
+				p_kol.name = "KoloniPekerja"
+				p_kol.text = nama
+				p_kol.custom_minimum_size = Vector2(42, 0)
+				p_kol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				p_kol.add_theme_font_size_override("font_size", 8)
+				row.add_child(p_kol)
+				var p_status := Label.new()
+				p_status.name = "StatusPekerja"
+				p_status.text = STATUS_PEKERJA
+				p_status.custom_minimum_size = Vector2(32, 0)
+				p_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				p_status.add_theme_font_size_override("font_size", 8)
+				row.add_child(p_status)
+		senarai_koloni_box.add_child(kad)
+	if label_jumlah != null:
+		label_jumlah.text = "Active workers: %d / %d" % [jumlah_aktif, jumlah_kapasiti]
 
 func _on_butang_demolish_pressed() -> void:
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Bee Hive?", "Demolish", _roboh_sekarang)
