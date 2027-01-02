@@ -712,6 +712,9 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 	if kunci == "":
 		_research_storage_ralat(id, "rangkaian tidak dijumpai")
 		return
+	if _research_storage_unlock_aktif:
+		_research_storage_ralat(id, "research sudah selesai")
+		return
 	var st := _research_storage_state(kunci)
 	if ResearchStorageRef.sudah_unlock(st):
 		_research_storage_ralat(id, "research sudah selesai")

@@ -935,9 +935,6 @@ func _tekstur_dur(data: Dictionary) -> Texture2D:
 func _bilangan_sedia_dur(id_item: String) -> int:
 	if id_item == "":
 		return 0
-	if _rangkaian_klien():
-		var inv = get_node_or_null("/root/InventoryManager")
-		return int(inv.bilangan_item(id_item)) if inv != null else 0
 	return BahanBinaan.bilangan_tersedia(self, id_item)
 
 func _boleh_bayar_dur(kos: Array) -> bool:
@@ -1327,15 +1324,9 @@ func _bilangan_dalam_beg(id_item: String) -> int:
 		return 0
 	return inv.bilangan_item(id_item)
 
-# Bahan resipi boleh datang dari beg atau dari Storage dalam zon bina yang sama.
-# Dalam multiplayer, server hanya guna beg pemain + slot output relau, jadi
-# kiraan klien mesti ikut (elak Max lebih tinggi daripada yang server boleh).
+# Bahan resipi boleh datang dari beg atau Storage. SP ikut zon bina; MP
+# selepas Storage Access unlock guna semua kawasan (logik sama di BahanBinaan).
 func _bilangan_bahan(id_item: String) -> int:
-	if _rangkaian_klien():
-		var inv = get_node_or_null("/root/InventoryManager")
-		if inv == null:
-			return 0
-		return int(inv.bilangan_item(id_item))
 	return BahanBinaan.bilangan_tersedia(self, id_item)
 
 # Jumlah bahan yang boleh dipakai untuk craft: beg + Storage + kotak output

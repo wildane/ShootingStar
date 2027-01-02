@@ -705,15 +705,22 @@ func pakai_keadaan_research_storage(senarai: Array) -> void:
 		return
 	var kunci := ResearchStorageRef.kunci_grid(self)
 	var jumpa: Dictionary = {}
+	var unlock_global := false
 	for e in senarai:
-		if typeof(e) == TYPE_DICTIONARY and str(e.get("kunci", "")) == kunci:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		if bool(e.get("unlock", false)):
+			unlock_global = true
+		if str(e.get("kunci", "")) == kunci:
 			jumpa = e
-			break
+	if unlock_global:
+		# Satu research membuka akses untuk semua pemain dan semua kawasan.
+		_research_sp = ResearchStorageRef.pakai_data_simpan({"research_unlock": [ResearchStorageRef.ID_UNLOCK]})
+	else:
+		_research_sp = ResearchStorageRef.state_baru() if jumpa.is_empty() else ResearchStorageRef.pakai_data_simpan(jumpa)
 	if jumpa.is_empty():
-		_research_sp = ResearchStorageRef.state_baru()
 		_stok_mp = {}
 	else:
-		_research_sp = ResearchStorageRef.pakai_data_simpan(jumpa)
 		var stok = jumpa.get("stok", {})
 		_stok_mp = stok if typeof(stok) == TYPE_DICTIONARY else {}
 	_kemas_kini_ui_sp()

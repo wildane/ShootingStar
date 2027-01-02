@@ -807,23 +807,18 @@ func _storage_aksi(id: int, data: Dictionary) -> void:
 # ----------------------------------------------------------
 # Fasa 3A: akses Storage MP untuk perabot terpilih selepas unlock
 # ----------------------------------------------------------
-func _mp_storage_zon_sama(rujukan) -> Array:
+# Fasa 3A: selepas Storage Access unlock, satu research membuka akses untuk
+# semua pemain MP dan semua kawasan. Semua Storage server_spawned dipakai;
+# bahan tetap ditolak ikut inventori pemain dahulu, kemudian Storage (SP).
+func _mp_storage_zon_sama(_rujukan = null) -> Array:
 	if not _research_storage_unlock_aktif:
 		return []
 	if _dunia == null or not is_instance_valid(_dunia):
 		return []
-	var pos: Vector2
-	if rujukan is Node2D and is_instance_valid(rujukan):
-		pos = (rujukan as Node2D).global_position
-	elif rujukan is Vector2:
-		pos = rujukan
-	else:
-		return []
 	var pokok := _dunia.get_tree()
-	var grid := pokok.get_first_node_in_group("BuildGrid")
-	if grid == null or not grid.has_method("zon_sama"):
+	if pokok == null:
 		return []
-	var calon: Array = []
+	var hasil: Array = []
 	for n in pokok.get_nodes_in_group("Storage"):
 		if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
 			continue
@@ -833,22 +828,12 @@ func _mp_storage_zon_sama(rujukan) -> Array:
 		if st.is_empty():
 			continue
 		var sudah := false
-		for c in calon:
-			if is_same(c["st"], st):
+		for c in hasil:
+			if is_same(c, st):
 				sudah = true
 				break
 		if not sudah:
-			calon.append({"st": st, "pos": (n as Node2D).global_position})
-	var hasil: Array = []
-	if grid.has_method("zon_komponen") and grid.has_method("sel_dunia"):
-		var komp: Dictionary = grid.zon_komponen(pos)
-		for c in calon:
-			if komp.has(grid.sel_dunia(c["pos"])):
-				hasil.append(c["st"])
-	else:
-		for c in calon:
-			if grid.zon_sama(pos, c["pos"]):
-				hasil.append(c["st"])
+			hasil.append(st)
 	return hasil
 
 func _mp_kos_darab(bahan: Array, unit: int) -> Array:

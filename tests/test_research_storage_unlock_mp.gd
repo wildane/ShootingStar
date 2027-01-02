@@ -32,7 +32,7 @@ class FakeGrid extends Node:
 	var versi_zon: int = 0
 
 	func zon_sama(_a: Vector2, _b: Vector2) -> bool:
-		return true
+		return false
 
 	func zon_komponen(_pos: Vector2) -> Dictionary:
 		return {Vector2i(0, 0): true}
@@ -99,7 +99,7 @@ func _jalan() -> void:
 	# Selepas unlock: ambil dari Storage macam SP.
 	BahanBinaan.mp_storage_unlock = true
 	_semak(BahanBinaan.bilangan_tersedia(smelter, "item_0009") == 5,
-		"U2: selepas unlock Smelter MP nampak stok Storage")
+		"U2: selepas unlock Smelter MP nampak stok Storage (semua kawasan)")
 	_semak(BahanBinaan.tolak_bahan(smelter, [{"id": "item_0009", "diperlukan": 2}])
 		and stor.bilangan_storan("item_0009") == 3,
 		"U3: selepas unlock bahan ditolak dari Storage (5 -> 3)")

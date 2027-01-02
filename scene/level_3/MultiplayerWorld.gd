@@ -6422,6 +6422,7 @@ func _tunjuk_notis_terputus() -> void:
 	add_child(lapis)
 
 func _bersihkan_state_server_klien() -> void:
+	BahanBinaan.mp_storage_unlock = false
 	# Buang plan hijau inverter/solar/smelter/charger yang mungkin tersangkut dari sesi/join lama.
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
 		if not is_instance_valid(r) or not (r is Node2D):

@@ -50,15 +50,17 @@ static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF, u
 	var hasil: Array = []
 	if not is_instance_valid(sumber) or not (sumber is Node2D):
 		return hasil
-	# Multiplayer: Storage tidak boleh menjadi sumber bahan untuk craft, bina
-	# atau baiki. Pemain mesti keluarkan barang ke beg sendiri dahulu.
-	# Senarai simpanan Repair/Scrap (untuk_simpanan = true) masih perlu Storage
-	# dan kapal di zon sama, dan guna cache yang sama.
+	# Multiplayer: sebelum Storage Access unlock, Storage bukan sumber bahan.
+	# Selepas unlock, satu research membuka akses untuk semua pemain dan semua
+	# kawasan (tiada had zon bina), tetapi masih hanya untuk perabot skop.
+	# Senarai simpanan Repair/Scrap (untuk_simpanan = true) kekal ikut zon.
+	var mp_semua_kawasan: bool = false
 	if not untuk_simpanan:
 		var nm = sumber.get_node_or_null("/root/NetworkManager")
 		if nm != null and (bool(nm.get("aktif")) or bool(nm.get("mod_server"))):
 			if not mp_storage_unlock or not _mp_perabot_storage_dibenarkan(sumber):
 				return hasil
+			mp_semua_kawasan = true
 	var pokok := sumber.get_tree()
 	if pokok == null:
 		return hasil
@@ -86,12 +88,15 @@ static func storan_zona_sama(sumber: Node, pos_rujukan: Vector2 = Vector2.INF, u
 			var np: Vector2 = (nod as Node2D).global_position
 			sidik += "%d:%d:%d;" % [nod.get_instance_id(), roundi(np.x * 100.0), roundi(np.y * 100.0)]
 	var versi_zon = grid.get("versi_zon")
-	var kunci: String = "%s|%d|%d|%d|%d|%d|%s" % ["u" if untuk_simpanan else "c",
+	var mod_kunci: String = "u" if untuk_simpanan else ("m" if mp_semua_kawasan else "s")
+	var kunci: String = "%s|%d|%d|%d|%d|%d|%s" % [mod_kunci,
 		sumber.get_instance_id(), grid.get_instance_id(),
 		int(versi_zon) if versi_zon != null else 0, roundi(pos.x * 100.0), roundi(pos.y * 100.0), sidik]
 	if _cache_zona.has(kunci):
 		return (_cache_zona[kunci] as Array).duplicate()
-	if grid.has_method("zon_komponen") and grid.has_method("sel_dunia"):
+	if mp_semua_kawasan:
+		hasil = calon.duplicate()
+	elif grid.has_method("zon_komponen") and grid.has_method("sel_dunia"):
 		var komponen: Dictionary = grid.zon_komponen(pos)
 		for nod in calon:
 			if komponen.has(grid.sel_dunia((nod as Node2D).global_position)):
