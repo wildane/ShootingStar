@@ -2922,6 +2922,10 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "bee_hive_hapus":
 		_main_kesan_bee_hive_hapus(data)
 		return
+
+	if jenis == "bee_hive_tugas":
+		_main_kesan_bee_hive_tugas(data)
+		return
 	if jenis == "charging_station_plan":
 		_main_kesan_charging_station_plan(data)
 		return
@@ -6612,7 +6616,7 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 	if bee_hive_arr is Array:
 		for _bh in bee_hive_arr:
 			if typeof(_bh) == TYPE_DICTIONARY:
-				_main_kesan_bee_hive_bina({"x": float(_bh.get("x", 0.0)), "y": float(_bh.get("y", 0.0)), "rot": int(_bh.get("rot", 0))})
+				_main_kesan_bee_hive_bina({"x": float(_bh.get("x", 0.0)), "y": float(_bh.get("y", 0.0)), "rot": int(_bh.get("rot", 0)), "tugasan": _bh.get("tugasan", {})})
 	var charging_station_arr = data.get("charging_station", [])
 	if charging_station_arr is Array:
 		for _cs in charging_station_arr:
@@ -7220,6 +7224,7 @@ func _main_kesan_bee_hive_bina(data: Dictionary) -> void:
 		if is_instance_valid(s) and s is Node2D and not s.is_queued_for_deletion() \
 				and bool(s.get_meta("server_spawned", false)) \
 				and (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			_pakai_tugasan_hive(s, data)
 			return
 	var scene := load("res://scene/level_3/build_system/BeeHive/BeeHive_Actual.tscn") as PackedScene
 	if scene == null:
@@ -7232,12 +7237,40 @@ func _main_kesan_bee_hive_bina(data: Dictionary) -> void:
 	induk.add_child(bh)
 	bh.global_position = pos
 	JADUAL.guna_putaran(bh, int(data.get("rotasi", data.get("rot", 0))))
+	_pakai_tugasan_hive(bh, data)
 	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 	if pg != null:
 		pg.tanda_kotor_semua("bee_hive_bina_klien")
 	var sfx = get_node_or_null("/root/Sfx")
 	if sfx != null and sfx.has_method("mainkan_di"):
 		sfx.mainkan_di("bina_siap", pos, -3.0)
+
+
+func _pakai_tugasan_hive(h: Node, data: Dictionary) -> void:
+	if h == null or not is_instance_valid(h) or not data.has("tugasan"):
+		return
+	if not h.has_method("pakai_data_simpanan_tambahan"):
+		return
+	var tugs = data.get("tugasan", {})
+	if typeof(tugs) != TYPE_DICTIONARY:
+		return
+	h.call("pakai_data_simpanan_tambahan", {"bee_hive_tugasan": tugs})
+
+func _main_kesan_bee_hive_tugas(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var koloni := str(data.get("koloni", ""))
+	var indeks := int(data.get("indeks", -1))
+	var tugas := str(data.get("tugas", ""))
+	for s in get_tree().get_nodes_in_group("BeeHive"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		if s.has_method("set_tugasan_pekerja"):
+			s.call("set_tugasan_pekerja", koloni, indeks, tugas)
+		return
 
 func _main_kesan_bee_hive_hapus(data: Dictionary) -> void:
 	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))

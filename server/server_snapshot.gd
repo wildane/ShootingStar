@@ -45,7 +45,13 @@ func _hantar_snapshot_binaan(id: int) -> void:
 				continue
 			if not bool(n.get_meta("server_spawned", false)):
 				continue
-			bee_hive.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "rot": JADUAL.rotasi_nod(n)})
+
+			var tugs: Dictionary = {}
+			if n.has_method("get_data_simpanan_tambahan"):
+				var tamb = n.call("get_data_simpanan_tambahan")
+				if typeof(tamb) == TYPE_DICTIONARY and typeof(tamb.get("bee_hive_tugasan", {})) == TYPE_DICTIONARY:
+					tugs = (tamb.get("bee_hive_tugasan", {}) as Dictionary).duplicate(true)
+			bee_hive.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "rot": JADUAL.rotasi_nod(n), "tugasan": tugs})
 	var plan_bee_hive := []
 	for p in _plan_bee_hive:
 		if typeof(p) == TYPE_DICTIONARY:

@@ -866,7 +866,10 @@ func _muat_bee_hive() -> void:
 		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
 		var rot_val := int(e.get("rot", 0))
 		var pemilik := str(e.get("pemilik", ""))
-		_bee_hive.append({"x": pos.x, "y": pos.y, "rot": rot_val, "pemilik": pemilik})
+		var tugs = e.get("tugasan", {})
+		if typeof(tugs) != TYPE_DICTIONARY:
+			tugs = {}
+		_bee_hive.append({"x": pos.x, "y": pos.y, "rot": rot_val, "pemilik": pemilik, "tugasan": tugs})
 		if scene == null or induk == null:
 			continue
 		var h := scene.instantiate() as Node2D
@@ -876,6 +879,8 @@ func _muat_bee_hive() -> void:
 		h.global_position = pos
 		h.rotation = deg_to_rad(float(rot_val))
 		JADUAL.sedia_actual(h)
+		if h.has_method("pakai_data_simpanan_tambahan"):
+			h.call("pakai_data_simpanan_tambahan", {"bee_hive_tugasan": tugs})
 	print("[Server] %d Bee Hive dimuatkan" % _bee_hive.size())
 
 func _simpan_bee_hive() -> void:
@@ -887,11 +892,17 @@ func _simpan_bee_hive() -> void:
 			continue
 		if not bool(n.get_meta("server_spawned", false)):
 			continue
+		var tugs: Dictionary = {}
+		if n.has_method("get_data_simpanan_tambahan"):
+			var tamb = n.call("get_data_simpanan_tambahan")
+			if typeof(tamb) == TYPE_DICTIONARY and typeof(tamb.get("bee_hive_tugasan", {})) == TYPE_DICTIONARY:
+				tugs = (tamb.get("bee_hive_tugasan", {}) as Dictionary).duplicate(true)
 		senarai.append({
 			"x": (n as Node2D).global_position.x,
 			"y": (n as Node2D).global_position.y,
 			"rot": JADUAL.rotasi_nod(n),
 			"pemilik": str(n.get_meta("pemilik", "")),
+			"tugasan": tugs,
 		})
 	_bee_hive = senarai
 	var f := FileAccess.open(FAIL_BEE_HIVE, FileAccess.WRITE)
@@ -1012,7 +1023,7 @@ func _bee_hive_bina(id: int, data: Dictionary) -> void:
 		else:
 			i += 1
 	_simpan_bee_hive_plan()
-	_bee_hive.append({"x": pos.x, "y": pos.y, "rot": rotasi, "pemilik": email})
+	_bee_hive.append({"x": pos.x, "y": pos.y, "rot": rotasi, "pemilik": email, "tugasan": {}})
 	_simpan_bee_hive()
 	PowerGrid.tanda_kotor_semua("bee_hive_bina")
 	_hantar_inventori(id)
@@ -1071,3 +1082,43 @@ func _bee_hive_demolish(id: int, data: Dictionary) -> void:
 		var cid := int(kid)
 		if _klien[cid].get("siap", false):
 			_hantar(cid, {"type": "kesan", "kesan": "bee_hive_hapus", "x": hpos.x, "y": hpos.y, "rosak": damaged})
+
+
+func _bee_hive_tugas(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		_hantar(id, {"type": "ralat", "mesej": "email kosong"}); return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	if _dunia == null or not is_instance_valid(_dunia):
+		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"}); return
+	var h: Node = null
+	for n in _dunia.get_tree().get_nodes_in_group("BeeHive"):
+		if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+			continue
+		if bool(n.get_meta("server_spawned", false)) \
+				and (n as Node2D).global_position.distance_to(pos) <= JARAK_MEJA:
+			h = n; break
+	if h == null:
+		_hantar(id, {"type": "ralat", "mesej": "nod tiada"}); return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((h as Node2D).global_position) > JARAK_AKSI:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"}); return
+	var koloni := str(data.get("koloni", ""))
+	var indeks := int(data.get("indeks", -1))
+	var tugas := str(data.get("tugas", ""))
+	var kunci := BeeHiveActualRef.kunci_koloni(koloni)
+	if kunci == "":
+		_hantar(id, {"type": "ralat", "mesej": "koloni tidak sah"}); return
+	if not _research_storage_projek_unlock_aktif(kunci):
+		_hantar(id, {"type": "ralat", "mesej": "pekerja koloni belum unlock"}); return
+	if not h.has_method("set_tugasan_pekerja") or not bool(h.call("set_tugasan_pekerja", koloni, indeks, tugas)):
+		_hantar(id, {"type": "ralat", "mesej": "tugasan tidak sah"}); return
+	_simpan_bee_hive()
+	var hpos := (h as Node2D).global_position
+	for kid in _klien.keys():
+		var cid := int(kid)
+		if _klien[cid].get("siap", false):
+			_hantar(cid, {"type": "kesan", "kesan": "bee_hive_tugas", "x": hpos.x, "y": hpos.y,
+				"koloni": koloni, "indeks": indeks, "tugas": tugas})
+

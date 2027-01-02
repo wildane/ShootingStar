@@ -10,13 +10,15 @@ const REPAIR := preload("res://scene/level_3/build_system/RepairStruktur.gd")
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
 
-## Data koloni untuk panel pekerja (baca sahaja, tiada tugasan lagi).
+## Data koloni dan tugasan untuk panel pekerja.
 const KOLONI: Array[Dictionary] = [
 	{"id": "amber", "nama": "Amber", "kapasiti": 6, "kunci": "bee_worker_amber", "ikon_path": "res://scene/Item/0019AmberBeeHead/Image_amber_bee_head.png"},
 	{"id": "nila", "nama": "Nila", "kapasiti": 8, "kunci": "bee_worker_nila", "ikon_path": "res://scene/Item/0023NilaBeeHead/Image_nila_bee_head.png"},
 	{"id": "magma", "nama": "Magma", "kapasiti": 5, "kunci": "bee_worker_magma", "ikon_path": "res://scene/Item/0027MagmaBeeHead/Image_magma_bee_head.png"},
 ]
 const STATUS_PEKERJA: String = "Idle"
+## Senarai tugasan pekerja; butang tugasan pusing ikut urutan ini.
+const TUGAS_PEKERJA: Array[String] = ["Idle", "Gather Pollen", "Gather Beeswax", "Guard"]
 const WARNA_AKTIF := Color(0.5, 0.95, 0.62, 1.0)
 const WARNA_TERKUNCI := Color(1.0, 0.44, 0.44, 1.0)
 const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
@@ -34,6 +36,8 @@ const WARNA_MAKLUMAT := Color(0.72, 0.86, 0.95, 1.0)
 var has_power: bool = false
 var inverter_pembekal: Node2D = null
 var player_dekat: bool = false
+var _tugasan: Dictionary = {} # "koloni:indeks" -> nama tugasan
+var _baris_tugasan: Dictionary = {} # "koloni:indeks" -> {label, button}
 
 func _ready() -> void:
 	add_to_group("Furniture")
@@ -189,6 +193,36 @@ static func kapasiti_koloni(koloni_id: String) -> int:
 			return int(k["kapasiti"])
 	return 0
 
+static func koloni_sah(koloni_id: String) -> bool:
+	for k in KOLONI:
+		if str(k["id"]) == koloni_id:
+			return true
+	return false
+
+static func kunci_koloni(koloni_id: String) -> String:
+	for k in KOLONI:
+		if str(k["id"]) == koloni_id:
+			return str(k["kunci"])
+	return ""
+
+static func senarai_tugasan() -> Array:
+	return TUGAS_PEKERJA.duplicate()
+
+static func tugas_lalai() -> String:
+	return TUGAS_PEKERJA[0]
+
+static func tugas_sah(tugas: String) -> bool:
+	return TUGAS_PEKERJA.has(tugas)
+
+static func tugas_seterusnya(tugas: String) -> String:
+	var i := TUGAS_PEKERJA.find(tugas)
+	if i < 0:
+		i = 0
+	return TUGAS_PEKERJA[(i + 1) % TUGAS_PEKERJA.size()]
+
+static func kunci_tugasan(koloni_id: String, indeks: int) -> String:
+	return "%s:%d" % [koloni_id, indeks]
+
 ## Nama pekerja bagi satu koloni (data tetap, semua status Idle).
 static func pekerja_koloni(koloni_id: String) -> Array:
 	var hasil: Array = []
@@ -201,6 +235,57 @@ static func pekerja_koloni(koloni_id: String) -> Array:
 					"koloni": str(k["nama"]), "status": STATUS_PEKERJA})
 			break
 	return hasil
+func tugasan_pekerja(koloni_id: String, indeks: int) -> String:
+	return str(_tugasan.get(kunci_tugasan(koloni_id, indeks), TUGAS_PEKERJA[0]))
+
+func set_tugasan_pekerja(koloni_id: String, indeks: int, tugas: String) -> bool:
+	if not koloni_sah(koloni_id) or not tugas_sah(tugas):
+		return false
+	if indeks < 0 or indeks >= kapasiti_koloni(koloni_id):
+		return false
+	_tugasan[kunci_tugasan(koloni_id, indeks)] = tugas
+	_kemas_kini_tugasan_pekerja(koloni_id, indeks)
+	return true
+
+func _kemas_kini_tugasan_pekerja(koloni_id: String, indeks: int) -> void:
+	var kunci := kunci_tugasan(koloni_id, indeks)
+	var teks := tugasan_pekerja(koloni_id, indeks)
+	if not _baris_tugasan.has(kunci):
+		return
+	var baris: Dictionary = _baris_tugasan[kunci]
+	var lbl = baris.get("label")
+	if is_instance_valid(lbl) and lbl is Label:
+		(lbl as Label).text = teks
+	var btn = baris.get("button")
+	if is_instance_valid(btn) and btn is Button:
+		(btn as Button).tooltip_text = "Task: " + teks
+
+func _tekan_tugas(koloni_id: String, indeks: int) -> void:
+	if not koloni_sah(koloni_id) or indeks < 0 or indeks >= kapasiti_koloni(koloni_id):
+		return
+	var baru := tugas_seterusnya(tugasan_pekerja(koloni_id, indeks))
+	# Multiplayer: hantar permintaan ke server; server sahkan dan siar ke semua klien.
+	if NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false)):
+		NetworkManager.send({"type": "bee_hive_tugas", "x": global_position.x, "y": global_position.y,
+			"koloni": koloni_id, "indeks": indeks, "tugas": baru})
+		return
+	set_tugasan_pekerja(koloni_id, indeks, baru)
+
+func get_data_simpanan_tambahan() -> Dictionary:
+	return {"bee_hive_tugasan": _tugasan.duplicate(true)}
+
+func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
+	_tugasan.clear()
+	var mentah = data.get("bee_hive_tugasan", {})
+	if typeof(mentah) == TYPE_DICTIONARY:
+		for k in KOLONI:
+			var kid := str(k["id"])
+			for i in int(k["kapasiti"]):
+				var kunci := kunci_tugasan(kid, i)
+				var tugas := str(mentah.get(kunci, TUGAS_PEKERJA[0]))
+				if tugas_sah(tugas):
+					_tugasan[kunci] = tugas
+	_segarkan_senarai_pekerja()
 
 func _buka_panel() -> void:
 	if menu_ui == null:
@@ -222,6 +307,7 @@ func _on_butang_tutup_pressed() -> void:
 func _segarkan_senarai_pekerja() -> void:
 	if senarai_koloni_box == null:
 		return
+	_baris_tugasan.clear()
 	for anak in senarai_koloni_box.get_children():
 		senarai_koloni_box.remove_child(anak)
 		anak.queue_free()
@@ -229,6 +315,7 @@ func _segarkan_senarai_pekerja() -> void:
 	var jumlah_kapasiti := 0
 	for k in KOLONI:
 		var nama := str(k["nama"])
+		var kol_id := str(k["id"])
 		var kap := int(k["kapasiti"])
 		var unlocked: bool = koloni_unlock(str(k["kunci"]))
 		jumlah_kapasiti += kap
@@ -297,11 +384,21 @@ func _segarkan_senarai_pekerja() -> void:
 				row.add_child(p_kol)
 				var p_status := Label.new()
 				p_status.name = "StatusPekerja"
-				p_status.text = STATUS_PEKERJA
-				p_status.custom_minimum_size = Vector2(32, 0)
+				p_status.text = tugasan_pekerja(kol_id, i)
+				p_status.custom_minimum_size = Vector2(60, 0)
 				p_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				p_status.add_theme_font_size_override("font_size", 8)
 				row.add_child(p_status)
+				var p_tugas := Button.new()
+				p_tugas.name = "ButangTugas"
+				p_tugas.text = ">"
+				p_tugas.custom_minimum_size = Vector2(18, 16)
+				p_tugas.focus_mode = Control.FOCUS_NONE
+				p_tugas.add_theme_font_size_override("font_size", 8)
+				p_tugas.tooltip_text = "Task: " + tugasan_pekerja(kol_id, i)
+				p_tugas.pressed.connect(_tekan_tugas.bind(kol_id, i))
+				row.add_child(p_tugas)
+				_baris_tugasan[kunci_tugasan(kol_id, i)] = {"label": p_status, "button": p_tugas}
 		senarai_koloni_box.add_child(kad)
 	if label_jumlah != null:
 		label_jumlah.text = "Active workers: %d / %d" % [jumlah_aktif, jumlah_kapasiti]

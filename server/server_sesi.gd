@@ -1121,6 +1121,8 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_bee_hive_bina(id, data)
 		"bee_hive_demolish":
 			_bee_hive_demolish(id, data)
+		"bee_hive_tugas":
+			_bee_hive_tugas(id, data)
 		"inverter_demolish":
 			_inverter_demolish(id, data)
 		"inverter_bina":
