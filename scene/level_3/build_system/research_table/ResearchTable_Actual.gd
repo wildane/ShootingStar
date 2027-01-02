@@ -79,8 +79,8 @@ func _ready():
 
 	_bina_panel_repair()
 	if _mp_klien:
-		_research_sediakan_ui()
-	if _sp_aktif:
+		_sedia_ui_research_mp()
+	elif _sp_aktif:
 		_sedia_ui_research_sp()
 	else:
 		_sembunyi_ui_research_sp()
@@ -568,9 +568,28 @@ func _sembunyi_ui_research_sp() -> void:
 		if nod != null:
 			nod.visible = false
 
+func _sedia_ui_research_mp() -> void:
+	if _btn_research and not _btn_research.pressed.is_connected(_mula_research_sp):
+		_btn_research.pressed.connect(_mula_research_sp)
+	if _btn_research:
+		_btn_research.text = "RESEARCH"
+	var pager := menu_ui.get_node_or_null("VBoxContainer/HalamanResipi") if menu_ui != null else null
+	if pager != null:
+		for nama in ["ButangSebelum", "ButangSeterusnya"]:
+			var b := pager.get_node_or_null(nama) as Button
+			if b != null:
+				b.disabled = true
+	_kemas_kini_ui_sp()
+
+func _bilangan_bahan_sp(id_item: String) -> int:
+	if _mp_klien:
+		var inv = get_node_or_null("/root/InventoryManager")
+		return int(inv.bilangan_item(id_item)) if inv != null else 0
+	return BahanBinaan.bilangan_tersedia(self, id_item)
+
 func _cukup_bahan_sp() -> bool:
 	for b in ResearchStorageRef.kos_bahan():
-		if BahanBinaan.bilangan_tersedia(self, str(b.get("id", ""))) < int(b.get("diperlukan", 0)):
+		if _bilangan_bahan_sp(str(b.get("id", ""))) < int(b.get("diperlukan", 0)):
 			return false
 	return true
 
@@ -586,7 +605,7 @@ func _status_sp() -> String:
 	return "READY"
 
 func _kemas_kini_ui_sp() -> void:
-	if not _sp_aktif or _research_sp.is_empty():
+	if not (_sp_aktif or _mp_klien) or _research_sp.is_empty():
 		return
 	var status := _status_sp()
 	if label_status != null:
@@ -607,7 +626,7 @@ func _kemas_kini_ui_sp() -> void:
 		if lbl == null:
 			continue
 		var perlu: int = int(b.get("diperlukan", 0))
-		var ada: int = BahanBinaan.bilangan_tersedia(self, str(b.get("id", "")))
+		var ada: int = _bilangan_bahan_sp(str(b.get("id", "")))
 		lbl.text = "%d/%d" % [perlu, ada]
 		lbl.add_theme_color_override("font_color", WARNA_KURANG if ada < perlu else WARNA_MAKLUMAT)
 	var aktif: bool = ResearchStorageRef.sedang_aktif(_research_sp)
@@ -627,7 +646,7 @@ func _kemas_kini_ui_sp() -> void:
 	if _baris_craft != null:
 		_baris_craft.visible = aktif or selesai
 	if _btn_cancel != null:
-		_btn_cancel.visible = aktif
+		_btn_cancel.visible = aktif and _sp_aktif
 	if _btn_research != null:
 		_btn_research.visible = not aktif and not selesai
 		_btn_research.text = "RESEARCH"
@@ -645,6 +664,11 @@ func _proses_research_sp(delta: float) -> void:
 			_kemas_kini_ui_sp()
 
 func _mula_research_sp() -> void:
+	if _mp_klien:
+		if NetworkManager.aktif and not NetworkManager.mod_server:
+			NetworkManager.send({"type": "research_storage_mula",
+				"x": global_position.x, "y": global_position.y})
+		return
 	if not _sp_aktif:
 		return
 	if not ResearchStorageRef.boleh_mula(_research_sp, has_power, _cukup_bahan_sp()):
@@ -659,7 +683,7 @@ func _mula_research_sp() -> void:
 	_kemas_kini_ui_sp()
 
 func _batal_research_sp() -> void:
-	if not _sp_aktif:
+	if not _sp_aktif or _mp_klien:
 		return
 	ResearchStorageRef.batal(_research_sp)
 	_kemas_kini_ui_sp()
@@ -670,3 +694,26 @@ func get_data_simpanan_tambahan() -> Dictionary:
 func pakai_data_simpanan_tambahan(data: Dictionary) -> void:
 	_research_sp = ResearchStorageRef.pakai_data_simpan(data)
 	_kemas_kini_ui_sp()
+
+
+## Fasa 2A: state Storage Access daripada server (per grid PowerGrid).
+## Klien hanya papar; tidak menutup menu yang sedang dibuka.
+func pakai_keadaan_research_storage(senarai: Array) -> void:
+	if not _mp_klien:
+		return
+	var kunci := ResearchStorageRef.kunci_grid(self)
+	var jumpa: Dictionary = {}
+	for e in senarai:
+		if typeof(e) == TYPE_DICTIONARY and str(e.get("kunci", "")) == kunci:
+			jumpa = e
+			break
+	if jumpa.is_empty():
+		_research_sp = ResearchStorageRef.state_baru()
+	else:
+		_research_sp = ResearchStorageRef.pakai_data_simpan(jumpa)
+	_kemas_kini_ui_sp()
+
+func research_storage_ralat(mesej: String) -> void:
+	if label_status != null and mesej != "":
+		label_status.text = mesej
+		label_status.add_theme_color_override("font_color", WARNA_KURANG)

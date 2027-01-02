@@ -7,8 +7,10 @@ extends "res://server/server_kitchen.gd"
 
 const ResearchDataRef := preload("res://scene/level_3/build_system/research_table/ResearchData.gd")
 const ResearchActualRef := preload("res://scene/level_3/build_system/research_table/ResearchTable_Actual.gd")
+const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
 const FAIL_RESEARCH := "user://research_state.json"
 const FAIL_RESEARCH_PLAN := "user://research_plan_state.json"
+const FAIL_RESEARCH_STORAGE := "user://research_storage_state.json"
 const RESEARCH_SCENE := "res://scene/level_3/build_system/research_table/ResearchTable_Actual.tscn"
 const JARAK_MEJA := 8.0
 const JARAK_AKSI := 200.0
@@ -20,6 +22,10 @@ var _plan_research: Array = [] # Array of {x, y}
 var _research: Dictionary = {}
 var _masa_research_siar := 0.0
 var _masa_research_simpan := 0.0
+## Fasa 2A: state Storage Access per rangkaian PowerGrid (server-authoritative).
+var _research_storage: Dictionary = {}
+var _masa_research_storage_siar := 0.0
+var _masa_research_storage_simpan := 0.0
 
 # ----------------------------------------------------------
 # Cari / state
@@ -95,6 +101,7 @@ func _muat_research() -> void:
 				_research_meja = _research_meja_bersih(data)
 	_research = ResearchDataRef.bersih_state(_research)
 	_research_meja = _research_meja_bersih(_research_meja)
+	_muat_research_storage()
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	var induk := _dunia.get_node_or_null("Y_Sort_Container")
@@ -123,6 +130,7 @@ func _muat_research() -> void:
 	print("[Server] %d meja penyelidikan dimuatkan, %d projek selesai" % [_research_meja.size(), (_research.get("selesai", []) as Array).size()])
 
 func _simpan_research() -> void:
+	_simpan_research_storage()
 	if _dunia == null or not is_instance_valid(_dunia):
 		return
 	# Kemas kini HP meja daripada nod yang masih hidup.
@@ -267,6 +275,7 @@ func _research_aksi(id: int, data: Dictionary) -> void:
 	_hantar_research_state_kepada(id)
 
 func _tick_research(delta: float) -> void:
+	_tick_research_storage(delta)
 	if _research.is_empty():
 		return
 	var aktif := str(_research.get("aktif", ""))
@@ -562,3 +571,184 @@ func _research_snapshot_plan() -> Array:
 			continue
 		senarai.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
 	return senarai
+
+
+# ----------------------------------------------------------
+# Fasa 2A: Research Storage Access per rangkaian PowerGrid
+# ----------------------------------------------------------
+func _muat_research_storage() -> void:
+	_research_storage.clear()
+	if not FileAccess.file_exists(FAIL_RESEARCH_STORAGE):
+		return
+	var f := FileAccess.open(FAIL_RESEARCH_STORAGE, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	for k in (data as Dictionary).keys():
+		var kunci := str(k)
+		if kunci == "":
+			continue
+		_research_storage[kunci] = ResearchStorageRef.pakai_data_simpan(data[k])
+	print("[Server] %d state research storage dimuatkan" % _research_storage.size())
+
+func _simpan_research_storage() -> void:
+	var keluar: Dictionary = {}
+	for k in _research_storage.keys():
+		keluar[str(k)] = ResearchStorageRef.data_simpan(_research_storage[k])
+	var f := FileAccess.open(FAIL_RESEARCH_STORAGE, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(keluar))
+	f.close()
+
+func _research_storage_state(kunci: String) -> Dictionary:
+	if not _research_storage.has(kunci):
+		_research_storage[kunci] = ResearchStorageRef.state_baru()
+	var s: Dictionary = ResearchStorageRef.bersih_state(_research_storage[kunci])
+	_research_storage[kunci] = s
+	return s
+
+func _research_storage_payload() -> Array:
+	var hasil: Array = []
+	for k in _research_storage.keys():
+		var st: Dictionary = ResearchStorageRef.bersih_state(_research_storage[k])
+		var d: Dictionary = ResearchStorageRef.data_simpan(st)
+		d["kunci"] = str(k)
+		d["jenis"] = ResearchStorageRef.ID_UNLOCK
+		d["nama"] = ResearchStorageRef.NAMA
+		d["masa_saat"] = float(st.get("masa", 0.0))
+		d["masa_maks"] = ResearchStorageRef.MASA
+		d["berjalan"] = ResearchStorageRef.sedang_aktif(st)
+		d["unlock"] = ResearchStorageRef.sudah_unlock(st)
+		d["progres"] = ResearchStorageRef.progres(st)
+		d["bahan"] = (st.get("bahan", []) as Array).duplicate(true)
+		d["masa_mula"] = float(st.get("masa_mula", 0.0))
+		hasil.append(d)
+	return hasil
+
+func _research_storage_ada_kuasa(kunci: String) -> bool:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return false
+	for n in _dunia.get_tree().get_nodes_in_group("ResearchTable"):
+		if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		if ResearchStorageRef.kunci_grid(n) != kunci:
+			continue
+		if bool(n.get("has_power")):
+			return true
+	return false
+
+func _siar_research_storage() -> void:
+	var data := {"type": "kesan", "kesan": "research_storage_state",
+		"senarai": _research_storage_payload()}
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), data)
+
+func _research_storage_ralat(id: int, mesej: String) -> void:
+	_hantar(id, {"type": "kesan", "kesan": "research_storage_ralat", "mesej": mesej})
+	_hantar(id, {"type": "kesan", "kesan": "research_storage_state",
+		"senarai": _research_storage_payload()})
+
+func _research_storage_minta(id: int) -> void:
+	_hantar(id, {"type": "kesan", "kesan": "research_storage_state",
+		"senarai": _research_storage_payload()})
+
+func _research_storage_mula(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var meja := _research_meja_nod(pos)
+	if meja == null:
+		_research_storage_ralat(id, "meja tidak dijumpai")
+		return
+	var kunci := ResearchStorageRef.kunci_grid(meja)
+	if kunci == "":
+		_research_storage_ralat(id, "rangkaian tidak dijumpai")
+		return
+	var st := _research_storage_state(kunci)
+	if ResearchStorageRef.sudah_unlock(st):
+		_research_storage_ralat(id, "research sudah selesai")
+		return
+	if ResearchStorageRef.sedang_aktif(st):
+		_research_storage_ralat(id, "research sedang berjalan")
+		return
+	if not bool(meja.get("has_power")):
+		_research_storage_ralat(id, "NO GRID POWER")
+		return
+	var kos: Array = ResearchStorageRef.kos_bahan()
+	for b in kos:
+		if _inventori_bilangan(email, str(b.get("id", ""))) < int(b.get("diperlukan", 0)):
+			_research_storage_ralat(id, "bahan tak cukup: " + str(b.get("nama", b.get("id", ""))))
+			return
+	var dibayar: Array = []
+	for b in kos:
+		var id_item := str(b.get("id", ""))
+		var jumlah := int(b.get("diperlukan", 0))
+		if not _tolak_bahan_inventori(email, id_item, jumlah):
+			for balik in dibayar:
+				_inventori_tambah(email, {"id": str(balik.get("id", "")), "nama": str(balik.get("nama", ""))}, int(balik.get("jumlah", 0)))
+			_hantar_inventori(id)
+			_research_storage_ralat(id, "bahan tak cukup")
+			return
+		dibayar.append({"id": id_item, "nama": str(b.get("nama", "")), "jumlah": jumlah})
+	if not ResearchStorageRef.mula(st, dibayar, Time.get_unix_time_from_system()):
+		for balik in dibayar:
+			_inventori_tambah(email, {"id": str(balik.get("id", "")), "nama": str(balik.get("nama", ""))}, int(balik.get("jumlah", 0)))
+		_hantar_inventori(id)
+		_research_storage_ralat(id, "tidak boleh mula")
+		return
+	_research_storage[kunci] = st
+	_masa_research_storage_siar = 0.0
+	_masa_research_storage_simpan = 0.0
+	_simpan_research_storage()
+	_hantar_inventori(id)
+	_siar_research_storage()
+	for cid in _klien.keys():
+		if _klien[cid].get("siap", false):
+			_hantar(int(cid), {"type": "kesan", "kesan": "research_mula",
+				"id": ResearchStorageRef.ID_UNLOCK, "oleh": email, "aksi": "mula"})
+	print("[Server] Research %s dimulakan oleh %s (grid %s)" % [ResearchStorageRef.ID_UNLOCK, email, kunci])
+
+func _research_storage_aksi(id: int, data: Dictionary) -> void:
+	var aksi := str(data.get("aksi", "")).to_lower()
+	if aksi == "minta" or aksi == "sync":
+		_research_storage_minta(id)
+		return
+	if aksi == "mula":
+		_research_storage_mula(id, data)
+		return
+	_research_storage_minta(id)
+
+func _tick_research_storage(delta: float) -> void:
+	if _research_storage.is_empty():
+		return
+	var ada_siap := false
+	for k in _research_storage.keys():
+		var st: Dictionary = ResearchStorageRef.bersih_state(_research_storage[k])
+		if not ResearchStorageRef.sedang_aktif(st):
+			_research_storage[k] = st
+			continue
+		var siap := ResearchStorageRef.kemajukan(st, delta, _research_storage_ada_kuasa(str(k)))
+		_research_storage[k] = st
+		if siap:
+			ada_siap = true
+			_simpan_research_storage()
+			print("[Server] Research %s selesai (grid %s)" % [ResearchStorageRef.ID_UNLOCK, str(k)])
+	if ada_siap:
+		_masa_research_storage_siar = 0.0
+		_siar_research_storage()
+	_masa_research_storage_siar += delta
+	_masa_research_storage_simpan += delta
+	if _masa_research_storage_simpan >= SELANG_SIMPAN_RESEARCH:
+		_masa_research_storage_simpan = 0.0
+		_simpan_research_storage()
+	if _masa_research_storage_siar >= SELANG_SIAR_RESEARCH and not ada_siap:
+		_masa_research_storage_siar = 0.0
+		_siar_research_storage()

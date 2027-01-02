@@ -3059,6 +3059,12 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "research_state":
 		_main_kesan_research_state(data)
 		return
+	if jenis == "research_storage_state":
+		_main_kesan_research_storage_state(data)
+		return
+	if jenis == "research_storage_ralat":
+		_main_kesan_research_storage_ralat(data)
+		return
 	if jenis == "research_ralat":
 		_main_kesan_research_ralat(data)
 		return
@@ -3252,6 +3258,24 @@ func _main_kesan_research_state(data: Dictionary) -> void:
 			continue
 		if s.has_method("pakai_keadaan_research"):
 			s.call("pakai_keadaan_research", data)
+
+func _main_kesan_research_storage_state(data: Dictionary) -> void:
+	var senarai = data.get("senarai", [])
+	if not (senarai is Array):
+		return
+	for s in get_tree().get_nodes_in_group("ResearchTable"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if s.has_method("pakai_keadaan_research_storage"):
+			s.call("pakai_keadaan_research_storage", senarai)
+
+func _main_kesan_research_storage_ralat(data: Dictionary) -> void:
+	var mesej := str(data.get("mesej", ""))
+	for s in get_tree().get_nodes_in_group("ResearchTable"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if s.has_method("research_storage_ralat"):
+			s.call("research_storage_ralat", mesej)
 
 func _main_kesan_research_ralat(data: Dictionary) -> void:
 	var mesej := str(data.get("mesej", ""))
@@ -6639,6 +6663,9 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 	var penyelidikan_snap = data.get("penyelidikan", {})
 	if typeof(penyelidikan_snap) == TYPE_DICTIONARY and not (penyelidikan_snap as Dictionary).is_empty():
 		_main_kesan_research_state(penyelidikan_snap)
+	var penyelidikan_storan_snap = data.get("penyelidikan_storan", [])
+	if penyelidikan_storan_snap is Array:
+		_main_kesan_research_storage_state({"senarai": penyelidikan_storan_snap})
 	var plan_factory_arr = data.get("plan_factory", [])
 	if plan_factory_arr is Array:
 		for _pf in plan_factory_arr:

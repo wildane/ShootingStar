@@ -1,0 +1,67 @@
+extends Node2D
+
+## Ujian unit state Research Storage MP (per grid PowerGrid), guna logik
+## ResearchStorage yang sama dengan SP Fasa 1. Tiada server diperlukan.
+
+const RS := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
+
+var lulus: bool = true
+
+func _semak(syarat: bool, mesej: String) -> void:
+	print(("LULUS  " if syarat else "GAGAL  ") + mesej)
+	if not syarat:
+		lulus = false
+
+func _ready() -> void:
+	var grid_a := "grid:aaa"
+	var grid_b := "grid:bbb"
+	var states: Dictionary = {grid_a: RS.state_baru(), grid_b: RS.state_baru()}
+	_semak(RS.state_baru().has("bahan") and RS.state_baru().has("masa_mula"),
+		"M1: state MP simpan bahan dan masa mula")
+	var st_a: Dictionary = states[grid_a]
+	var dibayar := [{"id": "item_0009", "nama": "Steel", "jumlah": 4},
+		{"id": "item_0003", "nama": "Raw Silica", "jumlah": 2}]
+	_semak(RS.boleh_mula(st_a, false, true) == false,
+		"M2: tiada kuasa grid tidak boleh mula")
+	_semak(RS.mula(st_a, dibayar, 1234.5) and RS.sedang_aktif(st_a),
+		"M3: sesiapa boleh mula dan bahan disimpan dalam state")
+	_semak((st_a["bahan"] as Array).size() == 2 and is_equal_approx(float(st_a["masa_mula"]), 1234.5),
+		"M4: bahan dan masa mula direkod")
+	_semak(not RS.mula(st_a, dibayar, 9999.0),
+		"M5: satu research aktif satu masa per grid")
+	_semak(not RS.sedang_aktif(states[grid_b]) and not RS.sudah_unlock(states[grid_b]),
+		"M6: grid lain tidak terjejas (state per grid)")
+	_semak(not RS.kemajukan(st_a, 30.0, false) and float(st_a["masa"]) == 0.0,
+		"M7: tiada kuasa grid tidak memajukan progres")
+	RS.kemajukan(st_a, 60.0, true)
+	_semak(is_equal_approx(RS.progres(st_a), 0.5),
+		"M8: progres MP ikut masa (60/120)")
+	var data := RS.data_simpan(st_a)
+	_semak(data.has("research_bahan") and data.has("research_masa_mula")
+		and bool(data.get("research_aktif", false)),
+		"M9: data simpan MP lengkap (bahan, masa mula, aktif, progres)")
+	var pulih := RS.pakai_data_simpan(data)
+	_semak(is_equal_approx(float(pulih["masa"]), 60.0) and (pulih["bahan"] as Array).size() == 2
+		and is_equal_approx(float(pulih["masa_mula"]), 1234.5),
+		"M10: state MP kekal selepas simpan/muat")
+	_semak(RS.kemajukan(pulih, 60.0, true) and RS.sudah_unlock(pulih),
+		"M11: 120 saat selesai dan unlock per grid")
+	var data_unlock := RS.data_simpan(pulih)
+	var pulih2 := RS.pakai_data_simpan(data_unlock)
+	_semak(RS.sudah_unlock(pulih2) and not RS.mula(pulih2),
+		"M12: unlock kekal selepas save dan tidak boleh mula semula")
+	# Kunci grid fallback: kedudukan sel sama = kunci sama, sel berbeza = beza.
+	var n1 := Node2D.new()
+	var n2 := Node2D.new()
+	var n3 := Node2D.new()
+	add_child(n1)
+	add_child(n2)
+	add_child(n3)
+	n1.global_position = Vector2(24.0, 40.0)
+	n2.global_position = Vector2(24.0, 40.0)
+	n3.global_position = Vector2(104.0, 40.0)
+	var k1 := RS.kunci_grid(n1)
+	_semak(k1 != "" and k1 == RS.kunci_grid(n2) and k1 != RS.kunci_grid(n3),
+		"M13: kunci grid sama untuk rangkaian sama, beza untuk grid lain")
+	print("UJIAN RESEARCH STORAGE MP: " + ("LULUS" if lulus else "GAGAL"))
+	get_tree().quit(0 if lulus else 1)

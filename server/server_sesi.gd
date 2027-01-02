@@ -1215,6 +1215,12 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_research_mula_bayar(id, data, "bayar")
 		"research_minta":
 			_hantar_research_state_kepada(id)
+		"research_storage_mula":
+			_research_storage_mula(id, data)
+		"research_storage_aksi":
+			_research_storage_aksi(id, data)
+		"research_storage_minta":
+			_research_storage_minta(id)
 		"factory_plan":
 			_factory_plan(id, data)
 		"factory_plan_hapus":
