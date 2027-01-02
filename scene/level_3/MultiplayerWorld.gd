@@ -2909,6 +2909,19 @@ func _on_kesan_update(data: Dictionary) -> void:
 	if jenis == "oxygen_diffuser_hapus":
 		_main_kesan_oxygen_diffuser_hapus(data)
 		return
+
+	if jenis == "bee_hive_plan":
+		_main_kesan_bee_hive_plan(data)
+		return
+	if jenis == "bee_hive_plan_hapus":
+		_main_kesan_bee_hive_plan_hapus(data)
+		return
+	if jenis == "bee_hive_bina":
+		_main_kesan_bee_hive_bina(data)
+		return
+	if jenis == "bee_hive_hapus":
+		_main_kesan_bee_hive_hapus(data)
+		return
 	if jenis == "charging_station_plan":
 		_main_kesan_charging_station_plan(data)
 		return
@@ -6431,7 +6444,7 @@ func _bersihkan_state_server_klien() -> void:
 		if not is_instance_valid(r) or not (r is Node2D):
 			continue
 		var laluan_r := _laluan_rancangan(r)
-		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage") or laluan_r.contains("Turret") or laluan_r.contains("ResearchTable") or laluan_r.contains("SpaceFactory") or laluan_r.contains("OxygenDiffuser"):
+		if laluan_r.contains("PowerInverter") or laluan_r.contains("SolarModule") or laluan_r.contains("Smelter") or laluan_r.contains("Kitchen") or laluan_r.contains("ChargingStation") or laluan_r.contains("Fabricator") or laluan_r.contains("Storage") or laluan_r.contains("Turret") or laluan_r.contains("ResearchTable") or laluan_r.contains("SpaceFactory") or laluan_r.contains("OxygenDiffuser") or laluan_r.contains("BeeHive"):
 			r.queue_free()
 	# Buang inverter/solar yang pernah dispawn oleh server (akan diganti oleh snapshot).
 	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
@@ -6495,6 +6508,15 @@ func _bersihkan_state_server_klien() -> void:
 			if pg != null:
 				pg.nyahdaftar_perabot(kf)
 			kf.queue_free()
+	# Buang Bee Hive yang pernah dispawn oleh server (akan diganti snapshot).
+	for bh in get_tree().get_nodes_in_group("BeeHive"):
+		if not is_instance_valid(bh) or not (bh is Node2D):
+			continue
+		if bool(bh.get_meta("server_spawned", false)):
+			if pg != null:
+				pg.nyahdaftar_perabot(bh)
+			bh.queue_free()
+
 	# Buang plan charger/storage hijau yang mungkin tersangkut.
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
 		if not is_instance_valid(r) or not (r is Node2D):
@@ -6580,6 +6602,17 @@ func _on_snapshot_binaan(data: Dictionary) -> void:
 		for _od in oxygen_diffuser_arr:
 			if typeof(_od) == TYPE_DICTIONARY:
 				_main_kesan_oxygen_diffuser_bina({"x": float(_od.get("x", 0.0)), "y": float(_od.get("y", 0.0)), "rot": int(_od.get("rot", 0))})
+
+	var plan_bee_hive_arr = data.get("plan_bee_hive", [])
+	if plan_bee_hive_arr is Array:
+		for _pbh in plan_bee_hive_arr:
+			if typeof(_pbh) == TYPE_DICTIONARY:
+				_main_kesan_bee_hive_plan({"x": float(_pbh.get("x", 0.0)), "y": float(_pbh.get("y", 0.0)), "rot": int(_pbh.get("rot", 0))})
+	var bee_hive_arr = data.get("bee_hive", [])
+	if bee_hive_arr is Array:
+		for _bh in bee_hive_arr:
+			if typeof(_bh) == TYPE_DICTIONARY:
+				_main_kesan_bee_hive_bina({"x": float(_bh.get("x", 0.0)), "y": float(_bh.get("y", 0.0)), "rot": int(_bh.get("rot", 0))})
 	var charging_station_arr = data.get("charging_station", [])
 	if charging_station_arr is Array:
 		for _cs in charging_station_arr:
@@ -7141,6 +7174,102 @@ func _main_kesan_smelter_bina(data: Dictionary) -> void:
 				kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
 		if kos.size() > 0 and (str(data.get("email", "")) == "" or NetworkManager.email == str(data.get("email", ""))):
 			bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), smelter, -1)
+
+
+func _main_kesan_bee_hive_plan(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if not is_instance_valid(r) or not (r is Node2D) or r.is_queued_for_deletion():
+			continue
+		if (r as Node2D).global_position.distance_to(pos) <= 8.0 and _laluan_rancangan(r).contains("BeeHive"):
+			return
+	var preview_scene := load("res://scene/level_3/build_system/BeeHive/BeeHive_Preview.tscn") as PackedScene
+	if preview_scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var preview := preview_scene.instantiate() as Node2D
+	induk.add_child(preview)
+	preview.global_position = pos
+	preview.set_meta("rotasi", int(data.get("rot", data.get("rotasi", 0))))
+	var ok := false
+	if preview.get("rancangan") != null:
+		var rc = preview.get("rancangan")
+		if rc != null and rc.has_method("mulakan"):
+			ok = bool(rc.call("mulakan", false, false))
+	if not ok:
+		preview.queue_free()
+
+func _main_kesan_bee_hive_plan_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if is_instance_valid(r) and r is Node2D and not r.is_queued_for_deletion() \
+				and _laluan_rancangan(r).contains("BeeHive") \
+				and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+
+func _main_kesan_bee_hive_bina(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
+		if is_instance_valid(r) and r is Node2D and not r.is_queued_for_deletion() \
+				and _laluan_rancangan(r).contains("BeeHive") \
+				and (r as Node2D).global_position.distance_to(pos) <= 8.0:
+			r.queue_free()
+	for s in get_tree().get_nodes_in_group("BeeHive"):
+		if is_instance_valid(s) and s is Node2D and not s.is_queued_for_deletion() \
+				and bool(s.get_meta("server_spawned", false)) \
+				and (s as Node2D).global_position.distance_to(pos) <= 8.0:
+			return
+	var scene := load("res://scene/level_3/build_system/BeeHive/BeeHive_Actual.tscn") as PackedScene
+	if scene == null:
+		return
+	var induk := get_parent().get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = get_parent()
+	var bh := scene.instantiate() as Node2D
+	bh.set_meta("server_spawned", true)
+	induk.add_child(bh)
+	bh.global_position = pos
+	JADUAL.guna_putaran(bh, int(data.get("rotasi", data.get("rot", 0))))
+	var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+	if pg != null:
+		pg.tanda_kotor_semua("bee_hive_bina_klien")
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx != null and sfx.has_method("mainkan_di"):
+		sfx.mainkan_di("bina_siap", pos, -3.0)
+
+func _main_kesan_bee_hive_hapus(data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rosak := bool(data.get("rosak", false))
+	for s in get_tree().get_nodes_in_group("BeeHive"):
+		if not is_instance_valid(s) or not (s is Node2D) or s.is_queued_for_deletion():
+			continue
+		if not bool(s.get_meta("server_spawned", false)):
+			continue
+		if (s as Node2D).global_position.distance_to(pos) > 8.0:
+			continue
+		var sfx = get_node_or_null("/root/Sfx")
+		if sfx != null and sfx.has_method("mainkan_di"):
+			sfx.mainkan_di("roboh_siap", pos, -3.0)
+		var pg = load("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
+		if pg != null:
+			pg.nyahdaftar_perabot(s)
+		if not rosak:
+			var bahan_script = load("res://scene/level_3/build_system/BahanBinaan.gd")
+			var bh_script = load("res://scene/level_3/build_system/BeeHive/BeeHive_Actual.gd")
+			if bahan_script != null and bh_script != null and bh_script.has_method("kos_bina_data"):
+				var kos := []
+				for d in bh_script.kos_bina_data():
+					var ikon = null
+					var ipath := str(d.get("ikon_path", ""))
+					if ipath != "":
+						ikon = load(ipath)
+					kos.append({"id": str(d.get("id", "")), "nama": str(d.get("nama", "")), "ikon": ikon, "diperlukan": int(d.get("jumlah", 0))})
+				if kos.size() > 0:
+					bahan_script.papar_iklan(kos, pos + Vector2(0.0, -10.0), s, 1)
+		s.queue_free()
+		return
 
 func _laluan_rancangan(r: Node) -> String:
 	# RancanganPerabot (anak) tidak simpan laluan sebenar; ia ada pada preview (parent).

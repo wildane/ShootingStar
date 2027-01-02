@@ -7,9 +7,13 @@ extends "res://server/server_kitchen.gd"
 
 const ResearchDataRef := preload("res://scene/level_3/build_system/research_table/ResearchData.gd")
 const ResearchActualRef := preload("res://scene/level_3/build_system/research_table/ResearchTable_Actual.gd")
+const BeeHiveActualRef := preload("res://scene/level_3/build_system/BeeHive/BeeHive_Actual.gd")
 const FAIL_RESEARCH := "user://research_state.json"
 const FAIL_RESEARCH_PLAN := "user://research_plan_state.json"
 const FAIL_RESEARCH_STORAGE := "user://research_storage_state.json"
+const FAIL_BEE_HIVE := "user://bee_hive_state.json"
+const FAIL_BEE_HIVE_PLAN := "user://bee_hive_plan_state.json"
+const BEE_HIVE_SCENE := "res://scene/level_3/build_system/BeeHive/BeeHive_Actual.tscn"
 const RESEARCH_SCENE := "res://scene/level_3/build_system/research_table/ResearchTable_Actual.tscn"
 const JARAK_MEJA := 8.0
 const JARAK_AKSI := 200.0
@@ -25,6 +29,9 @@ var _masa_research_simpan := 0.0
 var _research_storage: Dictionary = {}
 var _masa_research_storage_siar := 0.0
 var _masa_research_storage_simpan := 0.0
+## Bee Hive MP: rekod {x, y, rot, pemilik} dan plan {x, y, rot}.
+var _bee_hive: Array = []
+var _plan_bee_hive: Array = []
 
 # ----------------------------------------------------------
 # Cari / state
@@ -828,3 +835,239 @@ func _tick_research_storage(delta: float) -> void:
 	if _masa_research_storage_siar >= SELANG_SIAR_RESEARCH and not ada_siap:
 		_masa_research_storage_siar = 0.0
 		_siar_research_storage()
+
+
+# ----------------------------------------------------------
+# Bee Hive (MP): plan / bina / roboh melalui server.
+# Kos bina guna BeeHiveActual.kos_bina_data() (sama dengan SP) dan
+# unlock guna ResearchStorage (projek bee_hive).
+# ----------------------------------------------------------
+
+func _muat_bee_hive() -> void:
+	_bee_hive.clear()
+	if not FileAccess.file_exists(FAIL_BEE_HIVE):
+		return
+	var f := FileAccess.open(FAIL_BEE_HIVE, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	var induk: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		induk = _dunia.get_node_or_null("Y_Sort_Container")
+		if induk == null:
+			induk = _dunia
+	var scene := load(BEE_HIVE_SCENE) as PackedScene
+	for e in data:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var pos := Vector2(float(e.get("x", 0.0)), float(e.get("y", 0.0)))
+		var rot_val := int(e.get("rot", 0))
+		var pemilik := str(e.get("pemilik", ""))
+		_bee_hive.append({"x": pos.x, "y": pos.y, "rot": rot_val, "pemilik": pemilik})
+		if scene == null or induk == null:
+			continue
+		var h := scene.instantiate() as Node2D
+		h.set_meta("server_spawned", true)
+		h.set_meta("pemilik", pemilik)
+		induk.add_child(h)
+		h.global_position = pos
+		h.rotation = deg_to_rad(float(rot_val))
+		JADUAL.sedia_actual(h)
+	print("[Server] %d Bee Hive dimuatkan" % _bee_hive.size())
+
+func _simpan_bee_hive() -> void:
+	if _dunia == null or not is_instance_valid(_dunia):
+		return
+	var senarai: Array = []
+	for n in _dunia.get_tree().get_nodes_in_group("BeeHive"):
+		if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+			continue
+		if not bool(n.get_meta("server_spawned", false)):
+			continue
+		senarai.append({
+			"x": (n as Node2D).global_position.x,
+			"y": (n as Node2D).global_position.y,
+			"rot": JADUAL.rotasi_nod(n),
+			"pemilik": str(n.get_meta("pemilik", "")),
+		})
+	_bee_hive = senarai
+	var f := FileAccess.open(FAIL_BEE_HIVE, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(senarai))
+		f.close()
+
+func _muat_bee_hive_plan() -> void:
+	_plan_bee_hive.clear()
+	if not FileAccess.file_exists(FAIL_BEE_HIVE_PLAN):
+		return
+	var f := FileAccess.open(FAIL_BEE_HIVE_PLAN, FileAccess.READ)
+	if f == null:
+		return
+	var data = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(data) != TYPE_ARRAY:
+		return
+	for e in data:
+		if typeof(e) == TYPE_DICTIONARY:
+			_plan_bee_hive.append({"x": float(e.get("x", 0.0)), "y": float(e.get("y", 0.0)), "rot": int(e.get("rot", 0))})
+
+func _simpan_bee_hive_plan() -> void:
+	var f := FileAccess.open(FAIL_BEE_HIVE_PLAN, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_plan_bee_hive))
+		f.close()
+
+func _bee_hive_plan(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
+	for p in _plan_bee_hive:
+		if Vector2(float(p["x"]), float(p["y"])).distance_to(pos) <= JARAK_MEJA:
+			return
+	_plan_bee_hive.append({"x": pos.x, "y": pos.y, "rot": rotasi})
+	_simpan_bee_hive_plan()
+	for kid in _klien.keys():
+		if bool(_klien[int(kid)].get("siap", false)):
+			_hantar(int(kid), {"type": "kesan", "kesan": "bee_hive_plan", "x": pos.x, "y": pos.y, "rot": rotasi})
+	siar_bunyi("rancang_ok", pos, -7.0, 1.0, true, id)
+
+func _bee_hive_plan_hapus(id: int, data: Dictionary) -> void:
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var i := 0
+	while i < _plan_bee_hive.size():
+		if Vector2(float(_plan_bee_hive[i]["x"]), float(_plan_bee_hive[i]["y"])).distance_to(pos) <= JARAK_MEJA:
+			_plan_bee_hive.remove_at(i)
+		else:
+			i += 1
+	_simpan_bee_hive_plan()
+	for kid in _klien.keys():
+		if bool(_klien[int(kid)].get("siap", false)):
+			_hantar(int(kid), {"type": "kesan", "kesan": "bee_hive_plan_hapus", "x": pos.x, "y": pos.y})
+
+func _bee_hive_hantar_inventori_email(email: String) -> void:
+	if email == "":
+		return
+	for kid in _klien.keys():
+		var cid := int(kid)
+		if bool(_klien[cid].get("siap", false)) and _email_klien(cid) == email:
+			_hantar_inventori(cid)
+
+func _bee_hive_bina(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		_hantar(id, {"type": "ralat", "mesej": "email kosong"}); return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var rotasi := int(data.get("rot", 0))
+	if _dunia == null or not is_instance_valid(_dunia):
+		_hantar(id, {"type": "ralat", "mesej": "dunia tiada"}); return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to(pos) > JARAK_AKSI:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"}); return
+	if not _research_storage_projek_unlock_aktif(ResearchStorageRef.ID_BEE_HIVE):
+		_hantar(id, {"type": "ralat", "mesej": "research bee_hive belum selesai"}); return
+	var ada_plan := false
+	for p in _plan_bee_hive:
+		if Vector2(float(p["x"]), float(p["y"])).distance_to(pos) <= JARAK_MEJA:
+			ada_plan = true; break
+	if not ada_plan:
+		_hantar(id, {"type": "ralat", "mesej": "plan tiada"}); return
+	for n in _dunia.get_tree().get_nodes_in_group("BeeHive"):
+		if is_instance_valid(n) and n is Node2D and not n.is_queued_for_deletion() \
+				and (n as Node2D).global_position.distance_to(pos) <= JARAK_MEJA:
+			_hantar(id, {"type": "ralat", "mesej": "tempat diduduki"}); return
+	var kos: Array = BeeHiveActualRef.kos_bina_data()
+	for d in kos:
+		if _inventori_bilangan(email, str(d["id"])) < int(d["jumlah"]):
+			_hantar(id, {"type": "ralat", "mesej": "bahan tak cukup: " + str(d["id"])}); return
+	var ditolak: Array = []
+	for d in kos:
+		if _tolak_bahan_inventori(email, str(d["id"]), int(d["jumlah"])):
+			ditolak.append(d)
+		else:
+			for balik in ditolak:
+				_inventori_tambah(email, balik, int(balik["jumlah"]))
+			_hantar_inventori(id); return
+	var scene := load(BEE_HIVE_SCENE) as PackedScene
+	if scene == null:
+		for d in kos:
+			_inventori_tambah(email, d, int(d["jumlah"]))
+		_hantar_inventori(id); return
+	var induk := _dunia.get_node_or_null("Y_Sort_Container")
+	if induk == null:
+		induk = _dunia
+	var h := scene.instantiate() as Node2D
+	h.set_meta("server_spawned", true)
+	h.set_meta("pemilik", email)
+	induk.add_child(h)
+	h.global_position = pos
+	h.rotation = deg_to_rad(float(rotasi))
+	JADUAL.sedia_actual(h)
+	var i := 0
+	while i < _plan_bee_hive.size():
+		if Vector2(float(_plan_bee_hive[i]["x"]), float(_plan_bee_hive[i]["y"])).distance_to(pos) <= JARAK_MEJA:
+			_plan_bee_hive.remove_at(i)
+		else:
+			i += 1
+	_simpan_bee_hive_plan()
+	_bee_hive.append({"x": pos.x, "y": pos.y, "rot": rotasi, "pemilik": email})
+	_simpan_bee_hive()
+	PowerGrid.tanda_kotor_semua("bee_hive_bina")
+	_hantar_inventori(id)
+	for kid in _klien.keys():
+		var cid := int(kid)
+		if _klien[cid].get("siap", false):
+			_hantar(cid, {"type": "kesan", "kesan": "bee_hive_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
+			_hantar(cid, {"type": "kesan", "kesan": "bee_hive_plan_hapus", "x": pos.x, "y": pos.y})
+
+func _bee_hive_demolish(id: int, data: Dictionary) -> void:
+	var email := _email_klien(id)
+	if email == "":
+		return
+	var pos := Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0)))
+	var h: Node = null
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("BeeHive"):
+			if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+				continue
+			if bool(n.get_meta("server_spawned", false)) and (n as Node2D).global_position.distance_to(pos) <= JARAK_MEJA:
+				h = n; break
+	if h == null:
+		_hantar(id, {"type": "ralat", "mesej": "nod tiada"}); return
+	if _klien.has(id):
+		var ppos: Vector2 = _klien[id].get("pos", Vector2.ZERO)
+		if ppos.distance_to((h as Node2D).global_position) > JARAK_AKSI:
+			_hantar(id, {"type": "ralat", "mesej": "terlalu jauh"}); return
+	var damaged := RepairStrukturRef.rosak(h)
+	var pemilik := str(h.get_meta("pemilik", email))
+	if pemilik == "":
+		pemilik = email
+	if not damaged:
+		for bahan in BeeHiveActualRef.kos_bina_data():
+			_inventori_tambah(pemilik, {
+				"id": str(bahan.get("id", "")),
+				"nama": str(bahan.get("nama", "")),
+				"ikon_path": str(bahan.get("ikon_path", "")),
+				"scene_path": str(bahan.get("scene_path", "")),
+			}, int(bahan.get("jumlah", 0)))
+	PowerGrid.nyahdaftar_perabot(h)
+	var hpos := (h as Node2D).global_position
+	h.queue_free()
+	var i := 0
+	while i < _bee_hive.size():
+		if typeof(_bee_hive[i]) == TYPE_DICTIONARY \
+				and Vector2(float(_bee_hive[i]["x"]), float(_bee_hive[i]["y"])).distance_to(hpos) <= JARAK_MEJA:
+			_bee_hive.remove_at(i)
+		else:
+			i += 1
+	_simpan_bee_hive()
+	PowerGrid.tanda_kotor_semua("bee_hive_demolish")
+	_hantar_inventori(id)
+	if pemilik != email:
+		_bee_hive_hantar_inventori_email(pemilik)
+	for kid in _klien.keys():
+		var cid := int(kid)
+		if _klien[cid].get("siap", false):
+			_hantar(cid, {"type": "kesan", "kesan": "bee_hive_hapus", "x": hpos.x, "y": hpos.y, "rosak": damaged})

@@ -310,8 +310,14 @@ func _on_butang_demolish_pressed() -> void:
 	DialogSahkan.tanya(self, "DEMOLISH", "Demolish Bee Hive?", "Demolish", _roboh_sekarang)
 
 func _roboh_sekarang() -> void:
+	# Multiplayer: hantar permintaan ke server; server pulangkan bahan kepada pemilik bina.
+	if NetworkManager.aktif and not NetworkManager.mod_server and bool(get_meta("server_spawned", false)):
+		NetworkManager.send({"type": "bee_hive_demolish", "x": global_position.x, "y": global_position.y})
+		player_dekat = false
+		return
 	if not REPAIR.rosak(self):
 		BahanBinaan.pulangkan(self)
 	player_dekat = false
+	PowerGridRef.nyahdaftar_perabot(self)
 	Sfx.mainkan_di("roboh_siap", global_position, -3.0)
 	queue_free()

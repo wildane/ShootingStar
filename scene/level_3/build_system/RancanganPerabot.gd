@@ -82,10 +82,11 @@ var _mp_bina_research: bool = false
 var _mp_bina_factory: bool = false
 var _mp_bina_upgrade_station: bool = false
 var _mp_bina_oxygen_diffuser: bool = false
+var _mp_bina_bee_hive: bool = false
 var _mp_pending: bool = false
 
 func reset_bina_mp() -> void:
-	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_kitchen and not _mp_bina_charging_station and not _mp_bina_fabricator and not _mp_bina_storage and not _mp_bina_turret and not _mp_bina_research and not _mp_bina_factory and not _mp_bina_upgrade_station and not _mp_bina_oxygen_diffuser and not _membina and not _mp_pending:
+	if not _mp_bina_inverter and not _mp_bina_solar and not _mp_bina_smelter and not _mp_bina_kitchen and not _mp_bina_charging_station and not _mp_bina_fabricator and not _mp_bina_storage and not _mp_bina_turret and not _mp_bina_research and not _mp_bina_factory and not _mp_bina_upgrade_station and not _mp_bina_oxygen_diffuser and not _mp_bina_bee_hive and not _membina and not _mp_pending:
 		return
 	_membina = false
 	_mp_bina_inverter = false
@@ -100,6 +101,7 @@ func reset_bina_mp() -> void:
 	_mp_bina_factory = false
 	_mp_bina_upgrade_station = false
 	_mp_bina_oxygen_diffuser = false
+	_mp_bina_bee_hive = false
 	_mp_pending = false
 	_buang_bar_bina()
 	_buang_halang_pemain()
@@ -166,6 +168,9 @@ func mulakan(bunyi: bool = true, hantar_server: bool = true) -> bool:
 		var laluan := "" if v == null else str(v)
 		if laluan.contains("OxygenDiffuser"):
 			NetworkManager.send({"type": "oxygen_diffuser_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
+
+		if laluan.contains("BeeHive"):
+			NetworkManager.send({"type": "bee_hive_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("PowerInverter"):
 			NetworkManager.send({"type": "inverter_plan", "x": p.global_position.x, "y": p.global_position.y, "rot": rotasi})
 		if laluan.contains("SolarModule"):
@@ -591,7 +596,8 @@ func _bina_sekarang() -> void:
 	var mp_research := laluan.contains("ResearchTable")
 	var mp_factory := laluan.contains("SpaceFactory")
 	var mp_diffuser := laluan.contains("OxygenDiffuser")
-	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_kitchen or mp_charging or mp_fabricator or mp_upgrade_station or mp_storage or mp_turret or mp_research or mp_factory or mp_diffuser):
+	var mp_bee_hive := laluan.contains("BeeHive")
+	if NetworkManager.aktif and not NetworkManager.mod_server and (mp_solar or mp_inv or mp_smelter or mp_kitchen or mp_charging or mp_fabricator or mp_upgrade_station or mp_storage or mp_turret or mp_research or mp_factory or mp_diffuser or mp_bee_hive):
 		tutup_kad()
 		_membina = true
 		if mp_inv:
@@ -614,6 +620,8 @@ func _bina_sekarang() -> void:
 			_mp_bina_research = true
 		elif mp_factory:
 			_mp_bina_factory = true
+		elif mp_bee_hive:
+			_mp_bina_bee_hive = true
 		elif mp_diffuser:
 			_mp_bina_oxygen_diffuser = true
 		else:
@@ -787,6 +795,15 @@ func _selesai_bina() -> void:
 		set_process(false)
 		NetworkManager.send({"type": "factory_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
 		return
+
+	# Multiplayer Bee Hive: server sahkan unlock, kos dan spawn perabot.
+	if _mp_bina_bee_hive and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("BeeHive"):
+		_mp_bina_bee_hive = false
+		_membina = false
+		_mp_pending = true
+		set_process(false)
+		NetworkManager.send({"type": "bee_hive_bina", "x": pos.x, "y": pos.y, "rot": rotasi})
+		return
 	# Multiplayer oxygen diffuser: server sahkan bahan/bagian dan spawn perabot.
 	if _mp_bina_oxygen_diffuser and NetworkManager.aktif and not NetworkManager.mod_server and laluan.contains("OxygenDiffuser"):
 		_mp_bina_oxygen_diffuser = false
@@ -863,6 +880,9 @@ func _batal_rancangan() -> void:
 			var laluan := "" if v == null else str(v)
 			if laluan.contains("OxygenDiffuser"):
 				NetworkManager.send({"type": "oxygen_diffuser_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
+
+			if laluan.contains("BeeHive"):
+				NetworkManager.send({"type": "bee_hive_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("PowerInverter"):
 				NetworkManager.send({"type": "inverter_plan_hapus", "x": p.global_position.x, "y": p.global_position.y})
 			if laluan.contains("SolarModule"):

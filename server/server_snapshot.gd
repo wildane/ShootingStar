@@ -37,6 +37,19 @@ func _hantar_snapshot_binaan(id: int) -> void:
 	for p in _plan_diffuser:
 		if typeof(p) == TYPE_DICTIONARY:
 			plan_oxygen_diffuser.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0)), "rot": int(p.get("rot", 0))})
+
+	var bee_hive := []
+	if _dunia != null and is_instance_valid(_dunia):
+		for n in _dunia.get_tree().get_nodes_in_group("BeeHive"):
+			if not is_instance_valid(n) or not (n is Node2D) or n.is_queued_for_deletion():
+				continue
+			if not bool(n.get_meta("server_spawned", false)):
+				continue
+			bee_hive.append({"x": (n as Node2D).global_position.x, "y": (n as Node2D).global_position.y, "rot": JADUAL.rotasi_nod(n)})
+	var plan_bee_hive := []
+	for p in _plan_bee_hive:
+		if typeof(p) == TYPE_DICTIONARY:
+			plan_bee_hive.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0)), "rot": int(p.get("rot", 0))})
 	var plan_sol := []
 	for p in _plan_solar:
 		if typeof(p) != TYPE_DICTIONARY:
@@ -141,14 +154,14 @@ func _hantar_snapshot_binaan(id: int) -> void:
 		if typeof(p) != TYPE_DICTIONARY:
 			continue
 		plan_upgrade_station.append({"x": float(p.get("x", 0.0)), "y": float(p.get("y", 0.0))})
-	_hantar(id, _snap_berikut({"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "oxygen_diffuser": oxygen_diffuser, "plan_oxygen_diffuser": plan_oxygen_diffuser, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "fabricator_neutral": fabricator_neutral, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "kitchen_neutral": kitchen_neutral, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret, "research": research, "plan_research": plan_research, "penyelidikan": penyelidikan, "penyelidikan_storan": penyelidikan_storan, "factory": factory, "plan_factory": plan_factory, "upgrade_station": upgrade_station, "plan_upgrade_station": plan_upgrade_station}))
+	_hantar(id, _snap_berikut({"type": "snapshot_binaan", "inverter": inv, "solar": solar, "plan_inverter": plan_inv, "plan_solar": plan_sol, "oxygen_diffuser": oxygen_diffuser, "plan_oxygen_diffuser": plan_oxygen_diffuser, "bee_hive": bee_hive, "plan_bee_hive": plan_bee_hive, "smelter_pemain": smelter_pemain, "plan_smelter": plan_smelter, "charging_station": charging_station, "plan_charging_station": plan_charging_station, "fabricator_pemain": fabricator_pemain, "plan_fabricator": plan_fabricator, "fabricator_neutral": fabricator_neutral, "kitchen_pemain": kitchen_pemain, "plan_kitchen": plan_kitchen, "kitchen_neutral": kitchen_neutral, "storage": storage, "plan_storage": plan_storage, "turret": turret, "plan_turret": plan_turret, "research": research, "plan_research": plan_research, "penyelidikan": penyelidikan, "penyelidikan_storan": penyelidikan_storan, "factory": factory, "plan_factory": plan_factory, "upgrade_station": upgrade_station, "plan_upgrade_station": plan_upgrade_station}))
 
 
 
 # ----------------------------------------------------------
 # Putar perabot siap (rotation 0/90/180/270)
 # ----------------------------------------------------------
-const KUMPULAN_PERABOT_PUTAR := ["Furniture", "PowerInverter", "StesenCas", "Smelter", "Storage", "Turret", "ResearchTable", "SpaceFactory", "UpgradeStation"]
+const KUMPULAN_PERABOT_PUTAR := ["Furniture", "PowerInverter", "StesenCas", "Smelter", "Storage", "Turret", "ResearchTable", "SpaceFactory", "UpgradeStation", "BeeHive"]
 
 func _cari_perabot_putar(pos: Vector2) -> Node2D:
 	var terbaik: Node2D = null
@@ -181,6 +194,7 @@ func _kemas_keadaan_putar(pos_lama: Vector2, pos_baru: Vector2, rot: int) -> voi
 		["_storage", "_simpan_storage"],
 		["_turret", "_simpan_turret"],
 		["_research_meja", "_simpan_research"],
+		["_bee_hive", "_simpan_bee_hive"],
 		["_factory", "_simpan_factory"],
 		["_upgrade_station", "_simpan_upgrade_station_pemain"],
 	]

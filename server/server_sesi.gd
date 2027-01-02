@@ -106,6 +106,8 @@ func _ready() -> void:
 	_muat_turret_plan()
 	_muat_research()
 	_muat_research_plan()
+	_muat_bee_hive()
+	_muat_bee_hive_plan()
 	_muat_factory()
 	_muat_factory_plan()
 	_muat_upgrade_station_pemain()
@@ -1111,6 +1113,14 @@ func _mesej_masuk(id: int, teks: String) -> void:
 			_oxygen_diffuser_bina(id, data)
 		"oxygen_diffuser_demolish":
 			_oxygen_diffuser_demolish(id, data)
+		"bee_hive_plan":
+			_bee_hive_plan(id, data)
+		"bee_hive_plan_hapus":
+			_bee_hive_plan_hapus(id, data)
+		"bee_hive_bina":
+			_bee_hive_bina(id, data)
+		"bee_hive_demolish":
+			_bee_hive_demolish(id, data)
 		"inverter_demolish":
 			_inverter_demolish(id, data)
 		"inverter_bina":
@@ -1580,6 +1590,8 @@ func _exit_tree() -> void:
 	_simpan_turret_plan()
 	_simpan_research()
 	_simpan_research_plan()
+	_simpan_bee_hive()
+	_simpan_bee_hive_plan()
 	_simpan_factory()
 	_simpan_factory_plan()
 	_simpan_kapal()
