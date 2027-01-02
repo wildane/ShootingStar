@@ -177,46 +177,96 @@ static func stok_storan(senarai_storan: Array) -> Dictionary:
 			stok[id] = int(stok.get(id, 0)) + q
 	return stok
 
-static func kurang_storan(senarai_storan: Array, kos: Array = []) -> Array:
-	var stok := stok_storan(senarai_storan)
+static func stok_inventori(inventori: Array) -> Dictionary:
+	var stok: Dictionary = {}
+	if typeof(inventori) != TYPE_ARRAY:
+		return stok
+	for e in inventori:
+		if typeof(e) != TYPE_DICTIONARY:
+			continue
+		var id := str(e.get("id", ""))
+		var q := int(e.get("kuantiti", 0))
+		if id == "" or q <= 0:
+			continue
+		stok[id] = int(stok.get(id, 0)) + q
+	return stok
+
+static func _perlu_bahan(data: Dictionary) -> int:
+	if data.has("diperlukan"):
+		return int(data.get("diperlukan", 0))
+	return int(data.get("kuantiti", 0))
+
+## Ikut BahanBinaan SP: jumlah tersedia = inventori pemain + Storage grid.
+static func kurang_bahan_mp(inventori: Array, senarai_storan: Array, kos: Array = []) -> Array:
+	var stok := stok_inventori(inventori)
+	var stok_s := stok_storan(senarai_storan)
+	for id in stok_s.keys():
+		stok[id] = int(stok.get(id, 0)) + int(stok_s[id])
 	var kurang: Array = []
 	for b in (kos if not kos.is_empty() else KOS):
 		if typeof(b) != TYPE_DICTIONARY:
 			continue
 		var id := str(b.get("id", ""))
-		var perlu := int(b.get("diperlukan", 0))
+		var perlu := _perlu_bahan(b)
 		var ada := int(stok.get(id, 0))
 		if ada < perlu:
 			kurang.append({"id": id, "nama": str(b.get("nama", id)), "perlu": perlu, "ada": ada, "kurang": perlu - ada})
 	return kurang
 
-static func cukup_storan(senarai_storan: Array, kos: Array = []) -> bool:
-	return kurang_storan(senarai_storan, kos).is_empty()
+static func cukup_bahan_mp(inventori: Array, senarai_storan: Array, kos: Array = []) -> bool:
+	return kurang_bahan_mp(inventori, senarai_storan, kos).is_empty()
 
-## Tolak bahan sekali gus; tiada perubahan jika tak cukup (tiada tolakan separuh).
-static func tolak_storan(senarai_storan: Array, kos: Array = []) -> bool:
-	if not cukup_storan(senarai_storan, kos):
+static func kurang_storan(senarai_storan: Array, kos: Array = []) -> Array:
+	return kurang_bahan_mp([], senarai_storan, kos)
+
+static func cukup_storan(senarai_storan: Array, kos: Array = []) -> bool:
+	return cukup_bahan_mp([], senarai_storan, kos)
+
+## Tolak bahan seperti BahanBinaan.tolak_bahan: inventori pemain dahulu,
+## kemudian Storage grid. Semua disemak dahulu; tiada tolakan separuh jalan.
+static func tolak_bahan_mp(inventori: Array, senarai_storan: Array, kos: Array = []) -> bool:
+	if not cukup_bahan_mp(inventori, senarai_storan, kos):
 		return false
 	for b in (kos if not kos.is_empty() else KOS):
 		if typeof(b) != TYPE_DICTIONARY:
 			continue
 		var id := str(b.get("id", ""))
-		var baki := int(b.get("diperlukan", 0))
+		var baki := _perlu_bahan(b)
 		if baki <= 0:
 			continue
+		# 1) Inventori pemain dahulu.
+		if typeof(inventori) == TYPE_ARRAY:
+			var i_inv: int = inventori.size() - 1
+			while i_inv >= 0 and baki > 0:
+				var e_inv = inventori[i_inv]
+				if typeof(e_inv) == TYPE_DICTIONARY and str(e_inv.get("id", "")) == id:
+					var ada_inv := int(e_inv.get("kuantiti", 0))
+					var ambil_inv := mini(ada_inv, baki)
+					if ambil_inv > 0:
+						e_inv["kuantiti"] = ada_inv - ambil_inv
+						baki -= ambil_inv
+						if int(e_inv.get("kuantiti", 0)) <= 0:
+							inventori.remove_at(i_inv)
+				i_inv -= 1
+		# 2) Baki dari Storage pada grid sama.
 		for simpanan in senarai_storan:
+			if baki <= 0:
+				break
 			if typeof(simpanan) != TYPE_ARRAY:
 				continue
-			var i: int = simpanan.size() - 1
-			while i >= 0 and baki > 0:
-				var e = simpanan[i]
-				if typeof(e) == TYPE_DICTIONARY and str(e.get("id", "")) == id:
-					var ada := int(e.get("kuantiti", 0))
-					var ambil := mini(ada, baki)
-					if ambil > 0:
-						e["kuantiti"] = ada - ambil
-						baki -= ambil
-						if int(e.get("kuantiti", 0)) <= 0:
-							simpanan.remove_at(i)
-				i -= 1
+			var i_s: int = simpanan.size() - 1
+			while i_s >= 0 and baki > 0:
+				var e_s = simpanan[i_s]
+				if typeof(e_s) == TYPE_DICTIONARY and str(e_s.get("id", "")) == id:
+					var ada_s := int(e_s.get("kuantiti", 0))
+					var ambil_s := mini(ada_s, baki)
+					if ambil_s > 0:
+						e_s["kuantiti"] = ada_s - ambil_s
+						baki -= ambil_s
+						if int(e_s.get("kuantiti", 0)) <= 0:
+							simpanan.remove_at(i_s)
+				i_s -= 1
 	return true
+
+static func tolak_storan(senarai_storan: Array, kos: Array = []) -> bool:
+	return tolak_bahan_mp([], senarai_storan, kos)

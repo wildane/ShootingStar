@@ -584,7 +584,9 @@ func _sedia_ui_research_mp() -> void:
 
 func _bilangan_bahan_sp(id_item: String) -> int:
 	if _mp_klien:
-		return int(_stok_mp.get(id_item, 0))
+		var inv = get_node_or_null("/root/InventoryManager")
+		var dari_beg: int = int(inv.bilangan_item(id_item)) if inv != null else 0
+		return dari_beg + int(_stok_mp.get(id_item, 0))
 	return BahanBinaan.bilangan_tersedia(self, id_item)
 
 func _cukup_bahan_sp() -> bool:

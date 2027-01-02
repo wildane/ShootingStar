@@ -721,14 +721,15 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 			var simpanan = st_s.get("simpanan", [])
 			if typeof(simpanan) == TYPE_ARRAY:
 				simpanan_arrs.append(simpanan)
-	var kurang := ResearchStorageRef.kurang_storan(simpanan_arrs, kos)
+	var inv_pemain: Array = _konteks_inventori_email(email)
+	var kurang := ResearchStorageRef.kurang_bahan_mp(inv_pemain, simpanan_arrs, kos)
 	if not kurang.is_empty():
 		var senarai_kurang: Array = []
 		for k in kurang:
 			senarai_kurang.append("%s x%d" % [str(k.get("nama", k.get("id", ""))), int(k.get("kurang", 0))])
 		_research_storage_ralat(id, "bahan tak cukup: " + ", ".join(senarai_kurang))
 		return
-	if not ResearchStorageRef.tolak_storan(simpanan_arrs, kos):
+	if not ResearchStorageRef.tolak_bahan_mp(inv_pemain, simpanan_arrs, kos):
 		_research_storage_ralat(id, "bahan tak cukup")
 		return
 	var dibayar: Array = []
@@ -741,6 +742,10 @@ func _research_storage_mula(id: int, data: Dictionary) -> void:
 	_masa_research_storage_siar = 0.0
 	_masa_research_storage_simpan = 0.0
 	_simpan_research_storage()
+	_inventori_klien[email] = inv_pemain
+	_inventori_kotor = true
+	_simpan_inventori()
+	_hantar_inventori(id)
 	if not senarai_storan.is_empty():
 		_simpan_storage()
 		for st_s in senarai_storan:

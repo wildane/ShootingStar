@@ -94,5 +94,48 @@ func _ready() -> void:
 	var tolak_2: bool = RS.tolak_storan(arr_tepat)
 	_semak(tolak_1 and not tolak_2 and RS.stok_storan(arr_tepat).is_empty(),
 		"S6: dua klien tidak tolak bahan dua kali (server sekali sahaja)")
+	# Fasa 2C: order SP - inventori pemain dahulu, kemudian Storage grid.
+	var inv_cukup: Array = [
+		{"id": "item_0009", "nama": "Steel", "kuantiti": 4},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 2},
+	]
+	var stor_a: Array = [
+		{"id": "item_0009", "nama": "Steel", "kuantiti": 10},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 10},
+	]
+	_semak(RS.tolak_bahan_mp(inv_cukup, [stor_a])
+		and inv_cukup.is_empty()
+		and int(RS.stok_storan([stor_a]).get("item_0009", 0)) == 10
+		and int(RS.stok_storan([stor_a]).get("item_0003", 0)) == 10,
+		"S7: inventori cukup - Storage tidak disentuh")
+	var inv_separa: Array = [
+		{"id": "item_0009", "nama": "Steel", "kuantiti": 2},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 1},
+	]
+	var stor_b: Array = [
+		{"id": "item_0009", "nama": "Steel", "kuantiti": 10},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 10},
+	]
+	_semak(RS.tolak_bahan_mp(inv_separa, [stor_b])
+		and inv_separa.is_empty()
+		and int(RS.stok_storan([stor_b]).get("item_0009", 0)) == 8
+		and int(RS.stok_storan([stor_b]).get("item_0003", 0)) == 9,
+		"S8: inventori separa - baki diambil dari Storage (Steel 8, Raw Silica 9)")
+	var inv_kurang: Array = [
+		{"id": "item_0009", "nama": "Steel", "kuantiti": 1},
+	]
+	var stor_kurang: Array = [
+		{"id": "item_0009", "nama": "Steel", "kuantiti": 2},
+		{"id": "item_0003", "nama": "Raw Silica", "kuantiti": 1},
+	]
+	var kurang_dua := RS.kurang_bahan_mp(inv_kurang, [stor_kurang])
+	_semak(kurang_dua.size() == 2 and int(kurang_dua[0].get("kurang", 0)) == 1
+		and int(kurang_dua[1].get("kurang", 0)) == 1,
+		"S9: kedua-dua tak cukup - senarai bahan kurang (Steel 1, Raw Silica 1)")
+	_semak(not RS.tolak_bahan_mp(inv_kurang, [stor_kurang])
+		and int(RS.stok_inventori(inv_kurang).get("item_0009", 0)) == 1
+		and int(RS.stok_storan([stor_kurang]).get("item_0009", 0)) == 2
+		and int(RS.stok_storan([stor_kurang]).get("item_0003", 0)) == 1,
+		"S10: kedua-dua tak cukup - tiada bahan ditolak separuh")
 	print("UJIAN RESEARCH STORAGE MP: " + ("LULUS" if lulus else "GAGAL"))
 	get_tree().quit(0 if lulus else 1)

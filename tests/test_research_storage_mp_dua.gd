@@ -167,7 +167,7 @@ func _jalan() -> void:
 	var stok: Dictionary = st_b.get("stok", {})
 	_semak(typeof(stok) == TYPE_DICTIONARY and int(stok.get("item_0009", -1)) == 6
 		and int(stok.get("item_0003", -1)) == 8,
-		"MP5b: bahan diambil dari Storage (10/10 -> 6/8), bukan inventori pemain")
+		"MP5b: bahan dari Storage ditolak sekali (10/10 -> 6/8)")
 	_semak(float(st_b.get("progres", 0.0)) > 0.0 and float(st_a.get("progres", 0.0)) > 0.0,
 		"MP6: progres berjalan untuk semua pemain atas grid sama")
 	_semak(bool(st_b.get("research_aktif", false)) and not bool(st_b.get("unlock", false)),
@@ -192,7 +192,7 @@ func _jalan() -> void:
 	if inv_ok:
 		for email in [EMAIL_A, EMAIL_B]:
 			inv_ok = inv_ok and ((fail_inv as Dictionary).get(email, []) as Array).is_empty()
-	_semak(inv_ok, "MP8c: inventori pemain tidak ditolak dalam MP")
+	_semak(inv_ok, "MP8c: inventori pemain kosong kekal tidak berubah")
 	# Reconnect: klien C terima state melalui snapshot.
 	ws_a.close()
 	var ws_c := await _join(EMAIL_C, "ResC")
