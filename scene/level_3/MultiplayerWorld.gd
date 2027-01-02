@@ -6423,6 +6423,9 @@ func _tunjuk_notis_terputus() -> void:
 
 func _bersihkan_state_server_klien() -> void:
 	BahanBinaan.mp_storage_unlock = false
+	var rs_ref = load("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
+	if rs_ref != null:
+		rs_ref.reset_unlock_sesi()
 	# Buang plan hijau inverter/solar/smelter/charger yang mungkin tersangkut dari sesi/join lama.
 	for r in get_tree().get_nodes_in_group("RancanganPerabotDiletak"):
 		if not is_instance_valid(r) or not (r is Node2D):

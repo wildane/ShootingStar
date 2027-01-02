@@ -14,10 +14,16 @@ extends Control # 💡 KAWALAN PANEL MENU UI SAHAJA!
 # ==========================================================
 const IKON_ROTATE: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_rotate.png")
 const IKON_CANCEL: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_cancel.png")
+const IKON_BEE_HIVE: Texture2D = preload("res://scene/level_3/build_system/BeeHive/BeeHive.svg")
+const SKRIP_BUTANG_BINA := preload("res://scene/level_3/build_system/BuildButton.gd")
+const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
+const BEE_HIVE_PREVIEW: String = "res://scene/level_3/build_system/BeeHive/BeeHive_Preview.tscn"
+const BEE_HIVE_ACTUAL: String = "res://scene/level_3/build_system/BeeHive/BeeHive_Actual.tscn"
 
 var menu_terbuka: bool = false
 var _tween_menu: Tween = null
 var _sedang_slide: bool = false
+var _bekas_bee_hive: VBoxContainer = null
 
 # ==========================================================
 # 🚀 PROSES AWALAN (READY FUNCTION)
@@ -33,6 +39,7 @@ func _ready():
 
 	# Nama ringkas di bawah setiap ikon bangunan
 	_tambah_label_ikon()
+	_kemas_butang_bee_hive()
 
 	# Panel ikon dijadikan overlay (top_level) supaya ia TIDAK memberi
 	# tekanan saiz pada baris butang. Tanpa ini, HBoxContainer membesar
@@ -124,8 +131,55 @@ func _dalam_kapal_bina() -> bool:
 	return KetukanDunia.pemain_dalam_kapal(self)
 
 func _process(_delta: float) -> void:
+	_kemas_butang_bee_hive()
 	if menu_terbuka and _dalam_kapal_bina():
 		tutup_menu_cepat()
+
+## Butang Bee Hive hanya muncul selepas research Bee Hive siap (SP/MP).
+func _kemas_butang_bee_hive() -> void:
+	var unlocked: bool = ResearchStorageRef.ada_unlock_sesi(ResearchStorageRef.ID_BEE_HIVE)
+	if unlocked and not is_instance_valid(_bekas_bee_hive):
+		var grid: Node = items_panel.get_node_or_null("MarginContainer/HBoxContainer")
+		if grid == null:
+			return
+		var bekas := VBoxContainer.new()
+		bekas.name = "BeeHiveButtonBekas"
+		bekas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bekas.add_theme_constant_override("separation", 0)
+		var btn := Button.new()
+		btn.name = "BeeHiveButton"
+		btn.set_script(SKRIP_BUTANG_BINA)
+		btn.text = ""
+		btn.icon = IKON_BEE_HIVE
+		btn.expand_icon = true
+		btn.flat = true
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.custom_minimum_size = Vector2(32, 32)
+		btn.set("PREVIEW", BEE_HIVE_PREVIEW)
+		btn.set("ACTUAL", BEE_HIVE_ACTUAL)
+		bekas.add_child(btn)
+		var label := Label.new()
+		label.text = "Bee Hive"
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.clip_text = true
+		label.custom_minimum_size = Vector2(32, 8)
+		label.add_theme_font_size_override("font_size", 5)
+		label.add_theme_color_override("font_color", Color(0.86, 0.95, 1.0))
+		label.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.06))
+		label.add_theme_constant_override("outline_size", 2)
+		bekas.add_child(label)
+		grid.add_child(bekas)
+		_bekas_bee_hive = bekas
+		if menu_terbuka:
+			_posisi_panel()
+	elif not unlocked and is_instance_valid(_bekas_bee_hive):
+		_bekas_bee_hive.queue_free()
+		_bekas_bee_hive = null
+		if menu_terbuka:
+			_posisi_panel()
 
 func _on_build_button_pressed():
 	if LapisanPanelUI.ui_dikunci(self):

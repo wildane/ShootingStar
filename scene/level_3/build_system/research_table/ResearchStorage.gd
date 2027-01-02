@@ -7,6 +7,7 @@ extends RefCounted
 const PowerGridRef := preload("res://scene/level_3/build_system/PowerInverter/PowerGrid.gd")
 
 const ID_UNLOCK := "storage_access"
+const ID_BEE_HIVE := "bee_hive"
 const NAMA := "Storage Access"
 const MASA := 120.0
 
@@ -50,14 +51,49 @@ static func _def_pekerja() -> Array:
 	]})
 	return hasil
 
+static func _def_bee_hive() -> Array:
+	var hasil: Array = []
+	hasil.append({"id": ID_BEE_HIVE, "nama": "Bee Hive", "ikon_path": "res://scene/level_3/build_system/BeeHive/BeeHive.svg", "masa": MASA, "kos": [
+			{"id": "item_0019", "nama": "Amber Bee Head", "ikon_path": "res://scene/Item/0019AmberBeeHead/Image_amber_bee_head.png", "scene_path": "res://scene/Item/0019AmberBeeHead/0019AmberBeeHead.tscn", "diperlukan": 1},
+			{"id": "item_0020", "nama": "Amber Bee Body", "ikon_path": "res://scene/Item/0020AmberBeeBody/Image_amber_bee_body.png", "scene_path": "res://scene/Item/0020AmberBeeBody/0020AmberBeeBody.tscn", "diperlukan": 1},
+			{"id": "item_0009", "nama": "Steel", "ikon_path": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "diperlukan": 2},
+			{"id": "item_0003", "nama": "Raw Silica", "ikon_path": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "diperlukan": 2},
+	]})
+	return hasil
+
+static func semua_projek() -> Array:
+	var hasil: Array = _def_pekerja()
+	hasil.append_array(_def_bee_hive())
+	return hasil
+
 static func maklumat_projek(id: String) -> Dictionary:
-	for d in _def_pekerja():
+	for d in semua_projek():
 		if str(d.get("id", "")) == id:
 			return d
 	return {}
 
 static func projek_pekerja() -> Array:
 	return _def_pekerja()
+
+## Unlock yang sudah aktif dalam sesi ini (SP: state meja, MP: payload server).
+static var _unlock_sesi: Dictionary = {}
+
+static func tambah_unlock_sesi(ids) -> void:
+	if typeof(ids) != TYPE_ARRAY:
+		return
+	for x in ids:
+		var id := str(x)
+		if id_projek_sah(id):
+			_unlock_sesi[id] = true
+
+static func tambah_unlock_daripada_state(state: Dictionary) -> void:
+	tambah_unlock_sesi(state.get("unlock", []))
+
+static func ada_unlock_sesi(id: String) -> bool:
+	return bool(_unlock_sesi.get(id, false))
+
+static func reset_unlock_sesi() -> void:
+	_unlock_sesi.clear()
 
 static func kos_bahan_projek(id: String) -> Array:
 	if id == ID_UNLOCK:
@@ -70,7 +106,7 @@ static func id_projek_sah(id: String) -> bool:
 
 static func _pekerja_kosong() -> Dictionary:
 	var p: Dictionary = {}
-	for d in _def_pekerja():
+	for d in semua_projek():
 		p[str(d["id"])] = {"aktif": false, "masa": 0.0, "bahan": [], "masa_mula": 0.0}
 	return p
 
@@ -90,6 +126,9 @@ static func sudah_unlock_projek(state: Dictionary, id: String) -> bool:
 static func pekerja_unlock(state: Dictionary, koloni: String) -> bool:
 	return sudah_unlock_projek(state, "bee_worker_" + koloni.to_lower())
 
+static func bee_hive_unlock(state: Dictionary) -> bool:
+	return sudah_unlock_projek(state, ID_BEE_HIVE)
+
 static func unlock_pekerja(state: Dictionary) -> Dictionary:
 	var h: Dictionary = {}
 	for d in _def_pekerja():
@@ -107,7 +146,7 @@ static func sedang_aktif_projek(state: Dictionary, id: String) -> bool:
 static func ada_aktif(state: Dictionary) -> bool:
 	if sedang_aktif_projek(state, ID_UNLOCK):
 		return true
-	for d in _def_pekerja():
+	for d in semua_projek():
 		if sedang_aktif_projek(state, str(d["id"])):
 			return true
 	return false
@@ -219,7 +258,7 @@ static func bersih_state(mentah) -> Dictionary:
 	state["bahan"] = bahan_bersih
 	var p_mentah = m.get("pekerja", {})
 	var p_bersih: Dictionary = {}
-	for def in _def_pekerja():
+	for def in semua_projek():
 		var pid := str(def["id"])
 		var raw = p_mentah.get(pid, {}) if typeof(p_mentah) == TYPE_DICTIONARY else {}
 		var sub := {"aktif": false, "masa": 0.0, "bahan": [], "masa_mula": 0.0}
@@ -282,7 +321,7 @@ static func data_simpan(state: Dictionary) -> Dictionary:
 
 static func _pekerja_simpan(state: Dictionary) -> Dictionary:
 	var h: Dictionary = {}
-	for d in _def_pekerja():
+	for d in semua_projek():
 		var id := str(d["id"])
 		var sub := _sub(state, id)
 		h[id] = {"aktif": bool(sub.get("aktif", false)), "masa": float(sub.get("masa", 0.0)),

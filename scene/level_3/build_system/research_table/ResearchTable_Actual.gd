@@ -528,7 +528,7 @@ func _bina_kad_pekerja() -> void:
 	if sar == null:
 		return
 	_kad_pekerja_dibina = true
-	for def in ResearchStorageRef.projek_pekerja():
+	for def in ResearchStorageRef.semua_projek():
 		var id := str(def.get("id", ""))
 		var kad := PanelContainer.new()
 		kad.name = "Kad" + str(def.get("nama", id)).replace(" ", "")
@@ -782,6 +782,7 @@ func _status_sp() -> String:
 func _kemas_kini_ui_sp() -> void:
 	if not (_sp_aktif or _mp_klien) or _research_sp.is_empty():
 		return
+	ResearchStorageRef.tambah_unlock_daripada_state(_research_sp)
 	var status := _status_sp()
 	if label_status != null:
 		label_status.text = status
@@ -833,7 +834,7 @@ func _proses_research_sp(delta: float) -> void:
 		var siap := ResearchStorageRef.kemajukan(_research_sp, delta, has_power)
 		if siap:
 			_kemas_kini_ui_sp()
-	for def in ResearchStorageRef.projek_pekerja():
+	for def in ResearchStorageRef.semua_projek():
 		var pid := str(def.get("id", ""))
 		if ResearchStorageRef.sedang_aktif_projek(_research_sp, pid):
 			if ResearchStorageRef.kemajukan_projek(_research_sp, pid, delta, has_power):

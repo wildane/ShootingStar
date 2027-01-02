@@ -1,6 +1,7 @@
 extends Node
 
 const JADUAL := preload("res://scene/level_3/build_system/JadualPerabot.gd")
+const ResearchStorageRef := preload("res://scene/level_3/build_system/research_table/ResearchStorage.gd")
 
 # Panel placement (ikon + nama + Rotate + Cancel).
 var panel_penempatan = null
@@ -48,6 +49,9 @@ func _dalam_kapal_bina() -> bool:
 
 func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_group: String = ""):
 	if _dalam_kapal_bina():
+		tamatkan_pembinaan()
+		return
+	if _perabot_terkunci_research(laluan_preview):
 		tamatkan_pembinaan()
 		return
 	# 1. Bersihkan sebarang mod binaan lama yang tersangkut
@@ -128,6 +132,10 @@ func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_grou
 	# Mengelakkan pepijat (bug) klik berganda pada skrin peranti pintar
 	boleh_terima_sentuhan = false
 	get_tree().create_timer(0.2).timeout.connect(func(): boleh_terima_sentuhan = true)
+
+## Perabot yang perlu research: jangan benarkan bina sebelum unlock.
+func _perabot_terkunci_research(laluan_preview: String) -> bool:
+	return laluan_preview.contains("BeeHive") and not ResearchStorageRef.ada_unlock_sesi(ResearchStorageRef.ID_BEE_HIVE)
 
 # Tutup mod bina tile (BuildGrid) jika sedang aktif. BuildGrid dicari
 # melalui kumpulan supaya BuildManager tidak bergantung pada laluan nod.

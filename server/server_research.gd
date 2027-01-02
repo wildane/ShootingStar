@@ -806,7 +806,7 @@ func _tick_research_storage(delta: float) -> void:
 		if ResearchStorageRef.sedang_aktif(st):
 			if ResearchStorageRef.kemajukan(st, delta, ada_kuasa):
 				siap_projek.append(ResearchStorageRef.ID_UNLOCK)
-		for def in ResearchStorageRef.projek_pekerja():
+		for def in ResearchStorageRef.semua_projek():
 			var pid := str(def.get("id", ""))
 			if ResearchStorageRef.sedang_aktif_projek(st, pid):
 				if ResearchStorageRef.kemajukan_projek(st, pid, delta, ada_kuasa):

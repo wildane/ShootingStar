@@ -119,6 +119,16 @@ const DATA: Dictionary = {
 		"perlu_zon": true,
 		"ikon": "res://scene/ui/ikon/perabot_storage_biru.png",
 	},
+	"bee_hive": {
+		"nama": "Bee Hive",
+		"actual": "res://scene/level_3/build_system/BeeHive/BeeHive_Actual.tscn",
+		"preview": "res://scene/level_3/build_system/BeeHive/BeeHive_Preview.tscn",
+		"px": Vector2(32.0, 32.0),
+		"grid": Vector2i(2, 2),
+		"orientasi": "kekal",
+		"perlu_zon": true,
+		"ikon": "res://scene/level_3/build_system/BeeHive/BeeHive.svg",
+	},
 	"turret": {
 		"nama": "Turret",
 		"actual": "res://scene/level_3/build_system/turret/TurretActual.tscn",
@@ -161,6 +171,8 @@ const _KATA_KUNCI: Dictionary = {
 	"turret": "turret",
 	"spacefactory": "factory",
 	"space_factory": "factory",
+	"beehive": "bee_hive",
+	"bee_hive": "bee_hive",
 }
 
 ## Perabot neutral bukan perabot pemain: jangan ikut grid, trigger atau rotate.

@@ -95,6 +95,20 @@ const DEFINISI: Array[Dictionary] = [
 		],
 		"hasil": {"jenis": "unlock", "id": "bee_worker_magma", "nama": "Magma Bee Worker"},
 	},
+	{
+		"id": "bee_hive",
+		"nama": "Bee Hive",
+		"penerangan": "Unlocks the Bee Hive furniture for your colony.",
+		"masa": 120.0,
+		"prasyarat": [],
+		"kos": [
+			{"id": "item_0019", "nama": "Amber Bee Head", "ikon_path": "res://scene/Item/0019AmberBeeHead/Image_amber_bee_head.png", "scene_path": "res://scene/Item/0019AmberBeeHead/0019AmberBeeHead.tscn", "jumlah": 1},
+			{"id": "item_0020", "nama": "Amber Bee Body", "ikon_path": "res://scene/Item/0020AmberBeeBody/Image_amber_bee_body.png", "scene_path": "res://scene/Item/0020AmberBeeBody/0020AmberBeeBody.tscn", "jumlah": 1},
+			{"id": "item_0009", "nama": "Steel", "ikon_path": "res://scene/Item/0009Steel/Image_steel.png", "scene_path": "res://scene/Item/0009Steel/Steel.tscn", "jumlah": 2},
+			{"id": "item_0003", "nama": "Raw Silica", "ikon_path": "res://scene/Item/0003RawSilica/Image_495.png", "scene_path": "res://scene/Item/0003RawSilica/0003RawSilica.tscn", "jumlah": 2},
+		],
+		"hasil": {"jenis": "unlock", "id": "bee_hive", "nama": "Bee Hive"},
+	},
 ]
 
 ## Kos bina meja ikut ResearchTable_Preview.tscn: 3 Basic Iron Ore.
