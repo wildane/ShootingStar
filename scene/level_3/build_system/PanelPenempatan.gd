@@ -14,6 +14,7 @@ var ikon: TextureRect
 var label_nama: Label
 var butang_rotate: Button
 var butang_cancel: Button
+var _tween: Tween = null
 
 func _ready() -> void:
 	layer = 96
@@ -80,12 +81,24 @@ func _bina() -> void:
 
 func tunjuk(nama: String, tekstur: Texture2D) -> void:
 	_bina_jika_perlu()
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
 	label_nama.text = nama
 	ikon.texture = tekstur
 	visible = true
+	# Slide masuk dari kiri (panel bawah Rotate/Cancel), saiz kekal.
+	panel.offset_left = -186.0
+	panel.offset_right = -6.0
+	panel.modulate.a = 0.0
+	_tween = create_tween().set_parallel(true)
+	_tween.tween_property(panel, "offset_left", 6.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(panel, "offset_right", 186.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(panel, "modulate:a", 1.0, 0.18)
 
 func sembunyi() -> void:
 	if is_instance_valid(panel):
+		if _tween != null and _tween.is_valid():
+			_tween.kill()
 		visible = false
 
 func _bina_jika_perlu() -> void:

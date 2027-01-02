@@ -920,12 +920,25 @@ func _uji_panel() -> void:
 		"U1: tekan Build Perabot -> senarai perabot keluar")
 
 	_bs_btn.call("_pressed")
-	await _tunggu_frame(2)
 	var bm: Node = get_node("/root/BuildManager")
 	var panel = bm.get("panel_penempatan")
+	var panel_ctrl: Control = null
+	if panel != null and is_instance_valid(panel):
+		panel_ctrl = panel.get("panel") as Control
+	var slide_senarai_ok: bool = items.visible and bool(_bs.get("_sedang_slide")) \
+		and panel_ctrl != null
+	var kiri_panel_mula: float = panel_ctrl.offset_left if panel_ctrl != null else 0.0
+	var slide_panel_ok: bool = panel != null and bool(panel.get("visible")) \
+		and panel_ctrl != null and kiri_panel_mula < 6.0
+	await get_tree().create_timer(0.25).timeout
 	var h = bm.get("hologram_aktif")
+	_semak(slide_senarai_ok, "U2a: senarai slide ke kiri semasa perabot dipilih")
+	_semak(slide_panel_ok, "U2b: panel Rotate/Cancel slide masuk dari kiri")
 	_semak(bool(bm.get("mod_pembinaan")) and is_instance_valid(h),
 		"U2: pilih Power Inverter -> mula mod placement")
+	_semak(panel_ctrl != null and absf(panel_ctrl.offset_left - 6.0) <= 0.6 \
+		and absf(panel_ctrl.offset_right - 186.0) <= 0.6,
+		"U2c: panel Rotate/Cancel berhenti di posisi asal, saiz kekal")
 	_semak(not bool(_bs.get("menu_terbuka")) and not items.visible,
 		"U3: senarai tutup selepas pilih perabot")
 	_semak(panel != null and is_instance_valid(panel) and bool(panel.get("visible")),

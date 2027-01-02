@@ -13,6 +13,8 @@ extends Control # 💡 KAWALAN PANEL MENU UI SAHAJA!
 # 📊 PEMBOLEH UBAH SISTEM (SYSTEM VARIABLES)
 # ==========================================================
 var menu_terbuka: bool = false
+var _tween_menu: Tween = null
+var _sedang_slide: bool = false
 
 # ==========================================================
 # 🚀 PROSES AWALAN (READY FUNCTION)
@@ -108,7 +110,11 @@ func _on_build_button_pressed():
 		return
 
 	menu_terbuka = !menu_terbuka
+	if _tween_menu != null and _tween_menu.is_valid():
+		_tween_menu.kill()
+	_sedang_slide = false
 	var tween = create_tween().set_parallel(true)
+	_tween_menu = tween
 	
 	if menu_terbuka:
 		_tutup_menu_lain()
@@ -129,22 +135,52 @@ func _posisi_panel() -> void:
 	items_panel.global_position = build_button.global_position + Vector2(build_button.size.x, 0.0)
 
 func tutup_menu_cepat():
+	if _tween_menu != null and _tween_menu.is_valid():
+		_tween_menu.kill()
+	_sedang_slide = false
+	var slide: bool = menu_terbuka and items_panel.visible and BuildManager.mod_pembinaan and not _dalam_kapal_bina()
 	menu_terbuka = false
+	build_button.text = ""
+	if slide:
+		# Senarai perabot slide ke kiri untuk tutup bila perabot dipilih.
+		_sedang_slide = true
+		var x_asal: float = items_panel.global_position.x
+		_tween_menu = create_tween().set_parallel(true)
+		_tween_menu.tween_property(items_panel, "position:x", x_asal - items_panel.size.x - 8.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_tween_menu.tween_property(items_panel, "modulate:a", 0.0, 0.18)
+		_tween_menu.finished.connect(_selesai_slide_kiri)
+		return
 	items_panel.scale.x = 0.0
 	items_panel.modulate.a = 0.0
 	items_panel.visible = false
-	build_button.text = ""
+
+func _selesai_slide_kiri() -> void:
+	_sedang_slide = false
+	if not is_instance_valid(items_panel):
+		return
+	items_panel.visible = false
+	items_panel.scale.x = 0.0
+	items_panel.modulate.a = 0.0
+	_posisi_panel()
 
 ## Buka semula senarai perabot (dipanggil butang Cancel panel placement).
 func buka_semula_senarai() -> void:
 	if _dalam_kapal_bina():
 		return
+	if _tween_menu != null and _tween_menu.is_valid():
+		_tween_menu.kill()
+	_sedang_slide = false
 	menu_terbuka = true
 	_tutup_menu_lain()
 	_posisi_panel()
 	items_panel.visible = true
 	items_panel.scale.x = 1.0
-	items_panel.modulate.a = 1.0
+	var x_sasaran: float = items_panel.global_position.x
+	items_panel.modulate.a = 0.0
+	items_panel.position.x = x_sasaran - items_panel.size.x - 8.0
+	_tween_menu = create_tween().set_parallel(true)
+	_tween_menu.tween_property(items_panel, "position:x", x_sasaran, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween_menu.tween_property(items_panel, "modulate:a", 1.0, 0.18)
 	build_button.text = ""
 
 # Tutup menu cepat lain (inventori, pilihan dron) supaya tidak bertindih.
