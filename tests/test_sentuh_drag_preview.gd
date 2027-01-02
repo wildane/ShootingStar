@@ -103,6 +103,26 @@ func _jalan() -> void:
 	_semak(p.global_position == pos_lepas,
 		"D5: lepas jari menghentikan drag sehingga sentuhan seterusnya")
 
+	# 6) Drag kecil berulang (2 px setiap event, seperti skrin iPhone) mesti
+	# terkumpul dan bergerak ikut jari. Sebelum ini setiap event di-snap semula
+	# dari posisi preview lama, jadi gerakan kecil hilang dan preview tersangkut.
+	JADUAL.letak_preview(p, Vector2(120.0, 120.0))
+	var pos_kecil_awal: Vector2 = p.global_position
+	var tekan_kecil := InputEventScreenTouch.new()
+	tekan_kecil.index = 0
+	tekan_kecil.pressed = true
+	tekan_kecil.position = Vector2(200.0, 200.0)
+	bm.call("_input", tekan_kecil)
+	for i in 60:
+		var drag_kecil := InputEventScreenDrag.new()
+		drag_kecil.index = 0
+		drag_kecil.position = Vector2(200.0 + float(i + 1) * 2.0, 200.0)
+		drag_kecil.relative = Vector2(2.0, 0.0)
+		bm.call("_input", drag_kecil)
+	var gerak_kecil: float = p.global_position.x - pos_kecil_awal.x
+	_semak(gerak_kecil >= 112.0 and is_instance_valid(p) and bool(bm.get("mod_pembinaan")),
+		"D6: drag kecil berulang terkumpul ikut jari (%.1f px)" % gerak_kecil)
+
 	bm.set("hologram_aktif", null)
 	bm.set("mod_pembinaan", false)
 	bm.set("boleh_terima_sentuhan", false)

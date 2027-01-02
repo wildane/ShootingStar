@@ -27,6 +27,12 @@ var posisi_jari_terakhir: Vector2 = Vector2.ZERO
 var jari_bina: int = -1
 var jari_aktif: int = -1
 var jarak_heretan: float = 0.0
+# Titik sentuh mula dan posisi preview mula. Posisi sasaran dikira daripada
+# titik ini, bukan daripada preview yang sudah di-snap, supaya drag kecil
+# (contoh 2-4 px setiap event iPhone) tidak hilang kena snap grid.
+var _drag_mula_skrin: Vector2 = Vector2.ZERO
+var _drag_asal_hologram: Vector2 = Vector2.ZERO
+var _mula_jari_bina: Vector2 = Vector2.ZERO
 const JARAK_TAP_MAKS: float = 14.0
 
 # true bila sentuhan bermula atas UI terapung preview (butang ✓/✗, senarai bahan).
@@ -112,6 +118,9 @@ func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_grou
 	jari_bina = -1
 	jari_aktif = -1
 	jarak_heretan = 0.0
+	_drag_mula_skrin = Vector2.ZERO
+	_drag_asal_hologram = Vector2.ZERO
+	_mula_jari_bina = Vector2.ZERO
 	_tekan_atas_ui_preview = false
 	
 	mod_pembinaan = true
@@ -161,8 +170,10 @@ func _input(event: InputEvent):
 		if event.pressed:
 			jari_aktif = event.index
 			posisi_jari_terakhir = event.position
+			_drag_mula_skrin = event.position
 			if mod_pembinaan and is_instance_valid(hologram_aktif):
-				_tekan_atas_ui_preview = _kena_ui_preview(event.position)
+				_drag_asal_hologram = hologram_aktif.global_position
+				_tekan_atas_ui_preview = _kena_ui_preview(event.position) or _kena_panel(event.position)
 			else:
 				_tekan_atas_ui_preview = false
 		elif event.index == jari_aktif:
@@ -176,19 +187,24 @@ func _input(event: InputEvent):
 			# tanpa menggerakkan preview.
 			jari_aktif = event.index
 			posisi_jari_terakhir = event.position
+			_drag_mula_skrin = event.position
+			_drag_asal_hologram = hologram_aktif.global_position
 			return
 		if event.index != jari_aktif:
 			return
 		if _tekan_atas_ui_preview or _kena_panel(event.position):
 			posisi_jari_terakhir = event.position
 			return
-		var jarak_skrin = event.position - posisi_jari_terakhir
+		var jarak_skrin = event.position - _drag_mula_skrin
 		if jarak_skrin.length_squared() <= 0.0:
 			return
 		var jarak_dunia = get_viewport().get_canvas_transform().affine_inverse().basis_xform(jarak_skrin)
-		_letak_hologram(hologram_aktif.global_position + jarak_dunia)
+		# Sentiasa kira daripada posisi preview semasa sentuhan mula; grid snap
+		# hanya untuk paparan dan tidak memakan baki gerakan kecil.
+		_letak_hologram(_drag_asal_hologram + jarak_dunia)
+		var gerak_event: float = (event.position - posisi_jari_terakhir).length()
+		jarak_heretan += gerak_event
 		posisi_jari_terakhir = event.position
-		jarak_heretan += jarak_skrin.length()
 		return
 	# Pada telefon, sentuhan turut menjana event mouse maya. Abaikan mouse maya
 	# itu supaya kawalan sentuhan (heret preview + tap sahkan) yang digunakan.
@@ -235,6 +251,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if jari_bina != -1:
 				return
 			jari_bina = event.index
+			_mula_jari_bina = event.position
 			posisi_jari_terakhir = event.position
 			jarak_heretan = 0.0
 			if _kena_ui_preview(event.position):
@@ -244,9 +261,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			# Tap ringkas (bukan heret) = letak bangunan di posisi preview.
 			# Tap yang bermula atas butang ✓/✗ atau senarai bahan preview
 			# bukan isyarat bina, walaupun jari bergeser sedikit.
+			# Bandingkan juga posisi lepas dengan posisi tekan: jika event drag
+			# hilang/diabaikan, jari yang bergerak jauh tetap bukan tap.
+			var jarak_akhir: float = maxf(jarak_heretan, event.position.distance_to(_mula_jari_bina))
 			var atas_ui: bool = _tekan_atas_ui_preview or _kena_ui_preview(event.position)
 			_tekan_atas_ui_preview = false
-			if jarak_heretan < JARAK_TAP_MAKS and not atas_ui:
+			if jarak_akhir < JARAK_TAP_MAKS and not atas_ui:
 				cuba_bina()
 		return
 
@@ -415,6 +435,9 @@ func lepas_preview_rancangan() -> void:
 	jari_bina = -1
 	jari_aktif = -1
 	jarak_heretan = 0.0
+	_drag_mula_skrin = Vector2.ZERO
+	_drag_asal_hologram = Vector2.ZERO
+	_mula_jari_bina = Vector2.ZERO
 	_sembunyi_panel_penempatan()
 	hologram_aktif = null
 
@@ -425,6 +448,9 @@ func tamatkan_pembinaan():
 	jari_bina = -1
 	jari_aktif = -1
 	jarak_heretan = 0.0
+	_drag_mula_skrin = Vector2.ZERO
+	_drag_asal_hologram = Vector2.ZERO
+	_mula_jari_bina = Vector2.ZERO
 	_sembunyi_panel_penempatan()
 	
 	# Padam hologram preview jika ia masih aktif di dalam babak
