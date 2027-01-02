@@ -12,6 +12,9 @@ extends Control # 💡 KAWALAN PANEL MENU UI SAHAJA!
 # ==========================================================
 # 📊 PEMBOLEH UBAH SISTEM (SYSTEM VARIABLES)
 # ==========================================================
+const IKON_ROTATE: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_rotate.png")
+const IKON_CANCEL: Texture2D = preload("res://scene/level_3/build_system/icons/icon_build_cancel.png")
+
 var menu_terbuka: bool = false
 var _tween_menu: Tween = null
 var _sedang_slide: bool = false
@@ -36,6 +39,37 @@ func _ready():
 	# bila panel dibuka dan butang tukul nampak "turun ke bawah".
 	items_panel.top_level = true
 	items_panel.pivot_offset = Vector2.ZERO
+
+	# Ikon Rotate dan Cancel duduk sebelah butang bina (tukul).
+	_bina_ikon_penempatan()
+
+## Dua ikon placement (Rotate dan Cancel) dalam baris butang bina yang sama.
+## Ikon kekal di tempat; PanelPenempatan hanya tunjuk/sembunyi ikon ini.
+func _bina_ikon_penempatan() -> void:
+	var hbox: Node = build_button.get_parent()
+	if hbox == null or hbox.get_node_or_null("ButtonRotate") != null:
+		return
+	var rotate := _buat_butang_ikon("ButtonRotate", IKON_ROTATE, "Rotate 90 degrees (R)")
+	var cancel := _buat_butang_ikon("ButtonCancel", IKON_CANCEL, "Cancel")
+	hbox.add_child(rotate)
+	hbox.move_child(rotate, build_button.get_index() + 1)
+	hbox.add_child(cancel)
+	hbox.move_child(cancel, build_button.get_index() + 2)
+	rotate.visible = false
+	cancel.visible = false
+
+func _buat_butang_ikon(nama: String, ikon: Texture2D, tooltip: String) -> Button:
+	var butang := Button.new()
+	butang.name = nama
+	butang.text = ""
+	butang.icon = ikon
+	butang.expand_icon = true
+	butang.flat = true
+	butang.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	butang.tooltip_text = tooltip
+	butang.focus_mode = Control.FOCUS_NONE
+	butang.custom_minimum_size = Vector2(32, 32)
+	return butang
 
 # Nama pendek supaya muat dalam sel 32 px
 const NAMA_IKON: Dictionary = {

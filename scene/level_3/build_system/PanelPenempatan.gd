@@ -1,111 +1,75 @@
 extends CanvasLayer
 
-## Panel placement perabot: ikon + nama, butang Rotate dan Cancel.
-## Gaya sama dengan menu sedia ada (TemaPerabot). Cancel memulangkan pemain
-## ke senarai perabot.
-
-const TemaPerabot := preload("res://scene/ui/TemaPerabot.gd")
+## Pengawal ikon placement perabot: Rotate dan Cancel.
+## Dua ikon ini duduk dalam baris yang sama dengan butang bina perabot
+## (tukul) dalam BuildSystem dan kekal di tempat (tiada panel slide/pop out).
+## Cancel memulangkan pemain ke senarai perabot.
 
 signal rotate_ditekan
 signal batal_ditekan
 
-var panel: PanelContainer
-var ikon: TextureRect
-var label_nama: Label
-var butang_rotate: Button
-var butang_cancel: Button
-var _tween: Tween = null
+var butang_rotate: Button = null
+var butang_cancel: Button = null
+var _bs: Node = null
 
 func _ready() -> void:
 	layer = 96
-	_bina()
 	visible = false
 
-func _bina() -> void:
-	panel = PanelContainer.new()
-	panel.name = "PanelPenempatan"
-	TemaPerabot.pasang(panel)
-	panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	panel.offset_left = 6.0
-	panel.offset_right = 186.0
-	panel.offset_top = -78.0
-	panel.offset_bottom = -6.0
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	add_child(panel)
+func _cari_build_system() -> Node:
+	if _bs != null and is_instance_valid(_bs):
+		return _bs
+	var pokok := get_tree()
+	if pokok == null:
+		return null
+	_bs = pokok.get_first_node_in_group("BuildSystem")
+	if _bs == null:
+		var arus := pokok.current_scene
+		if arus != null:
+			_bs = arus.find_child("BuildSystem", true, false)
+	return _bs
 
-	var lajur := VBoxContainer.new()
-	lajur.add_theme_constant_override("separation", 4)
-	panel.add_child(lajur)
+func _sambung() -> bool:
+	var bs := _cari_build_system()
+	if bs == null or not is_instance_valid(bs):
+		return false
+	if butang_rotate == null or not is_instance_valid(butang_rotate):
+		butang_rotate = bs.get_node_or_null("HBoxContainer/ButtonRotate") as Button
+	if butang_cancel == null or not is_instance_valid(butang_cancel):
+		butang_cancel = bs.get_node_or_null("HBoxContainer/ButtonCancel") as Button
+	if butang_rotate == null or butang_cancel == null:
+		return false
+	if not butang_rotate.pressed.is_connected(_on_rotate):
+		butang_rotate.pressed.connect(_on_rotate)
+	if not butang_cancel.pressed.is_connected(_on_cancel):
+		butang_cancel.pressed.connect(_on_cancel)
+	return true
 
-	var baris_atas := HBoxContainer.new()
-	baris_atas.add_theme_constant_override("separation", 6)
-	lajur.add_child(baris_atas)
+func _on_rotate() -> void:
+	rotate_ditekan.emit()
 
-	ikon = TextureRect.new()
-	ikon.name = "IkonPerabot"
-	ikon.custom_minimum_size = Vector2(24.0, 24.0)
-	ikon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ikon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	baris_atas.add_child(ikon)
+func _on_cancel() -> void:
+	batal_ditekan.emit()
 
-	label_nama = Label.new()
-	label_nama.name = "LabelNama"
-	label_nama.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label_nama.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label_nama.clip_text = true
-	label_nama.add_theme_font_size_override("font_size", 10)
-	baris_atas.add_child(label_nama)
-
-	var baris := HBoxContainer.new()
-	baris.add_theme_constant_override("separation", 4)
-	lajur.add_child(baris)
-
-	butang_rotate = Button.new()
-	butang_rotate.name = "ButtonRotate"
-	butang_rotate.text = "Rotate"
-	butang_rotate.focus_mode = Control.FOCUS_NONE
-	butang_rotate.tooltip_text = "Rotate 90 degrees (R)"
-	butang_rotate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	butang_rotate.custom_minimum_size = Vector2(0.0, 22.0)
-	butang_rotate.pressed.connect(func(): rotate_ditekan.emit())
-	baris.add_child(butang_rotate)
-
-	butang_cancel = Button.new()
-	butang_cancel.name = "ButtonCancel"
-	butang_cancel.text = "Cancel"
-	butang_cancel.focus_mode = Control.FOCUS_NONE
-	butang_cancel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	butang_cancel.custom_minimum_size = Vector2(0.0, 22.0)
-	butang_cancel.pressed.connect(func(): batal_ditekan.emit())
-	baris.add_child(butang_cancel)
-
-func tunjuk(nama: String, tekstur: Texture2D) -> void:
-	_bina_jika_perlu()
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	label_nama.text = nama
-	ikon.texture = tekstur
+func tunjuk(_nama: String, _tekstur: Texture2D) -> void:
+	if not _sambung():
+		return
+	butang_rotate.visible = true
+	butang_cancel.visible = true
 	visible = true
-	# Slide masuk dari kiri (panel bawah Rotate/Cancel), saiz kekal.
-	panel.offset_left = -186.0
-	panel.offset_right = -6.0
-	panel.modulate.a = 0.0
-	_tween = create_tween().set_parallel(true)
-	_tween.tween_property(panel, "offset_left", 6.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(panel, "offset_right", 186.0, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(panel, "modulate:a", 1.0, 0.18)
 
 func sembunyi() -> void:
-	if is_instance_valid(panel):
-		if _tween != null and _tween.is_valid():
-			_tween.kill()
-		visible = false
-
-func _bina_jika_perlu() -> void:
-	if not is_instance_valid(panel):
-		_bina()
+	if butang_rotate != null and is_instance_valid(butang_rotate):
+		butang_rotate.visible = false
+	if butang_cancel != null and is_instance_valid(butang_cancel):
+		butang_cancel.visible = false
+	visible = false
 
 func klik_di(pos_skrin: Vector2) -> bool:
-	if not visible or not is_instance_valid(panel):
+	if not visible:
 		return false
-	return panel.get_global_rect().has_point(pos_skrin)
+	for b in [butang_rotate, butang_cancel]:
+		if b != null and is_instance_valid(b) and b.visible:
+			if (b as Control).get_global_rect().has_point(pos_skrin):
+				return true
+	return false

@@ -6,7 +6,7 @@ extends Node2D
 ## - snap tengah footprint, rotate 90° ikut jam (0/90/180/270)
 ## - neutral kekal saiz asal, tiada grid/trigger/rotate
 ## - preview merah bila keluar kawasan bina / bertindih
-## - panel placement (ikon, nama, Rotate, Cancel balik senarai), kekunci R
+## - ikon Rotate/Cancel sebelah ikon bina (tiada panel slide), kekunci R
 ## - perabot siap: tiada butang Rotate, tiada Demolish baharu, tak boleh putar
 ## - save/load rotation semasa placement (save lama guna lalai 0)
 ## - MP: snapshot/build rotation kekal; putaran selepas siap diabaikan
@@ -891,7 +891,7 @@ func _uji_neutral() -> void:
 	await _tunggu_frame(2)
 
 # ----------------------------------------------------------
-# 5) UI placement: senarai -> panel -> Rotate -> Cancel -> senarai
+# 5) UI placement: senarai -> ikon Rotate/Cancel -> senarai
 # ----------------------------------------------------------
 func _uji_panel() -> void:
 	_bs = BuildSystemRef.new()
@@ -901,6 +901,7 @@ func _uji_panel() -> void:
 	_bs.add_child(hbox)
 	var tombol_buka := Button.new()
 	tombol_buka.name = "BuildButton"
+	tombol_buka.custom_minimum_size = Vector2(32, 32)
 	hbox.add_child(tombol_buka)
 	var items := PanelContainer.new()
 	items.name = "ItemsPanel"
@@ -919,47 +920,61 @@ func _uji_panel() -> void:
 	_semak(bool(_bs.get("menu_terbuka")) and items.visible,
 		"U1: tekan Build Perabot -> senarai perabot keluar")
 
+	var btn_rot := _bs.find_child("ButtonRotate", true, false) as Button
+	var btn_cancel := _bs.find_child("ButtonCancel", true, false) as Button
+	_semak(btn_rot != null and btn_cancel != null
+		and not btn_rot.visible and not btn_cancel.visible,
+		"U1b: ikon Rotate/Cancel tersembunyi sebelum perabot dipilih")
+
 	_bs_btn.call("_pressed")
 	var bm: Node = get_node("/root/BuildManager")
 	var panel = bm.get("panel_penempatan")
-	var panel_ctrl: Control = null
+	var slide_senarai_ok: bool = items.visible and bool(_bs.get("_sedang_slide"))
+	# Tiada panel slide/pop out: PanelPenempatan tidak bina Control panel sendiri.
+	var panel_lama = null
 	if panel != null and is_instance_valid(panel):
-		panel_ctrl = panel.get("panel") as Control
-	var slide_senarai_ok: bool = items.visible and bool(_bs.get("_sedang_slide")) \
-		and panel_ctrl != null
-	var kiri_panel_mula: float = panel_ctrl.offset_left if panel_ctrl != null else 0.0
-	var slide_panel_ok: bool = panel != null and bool(panel.get("visible")) \
-		and panel_ctrl != null and kiri_panel_mula < 6.0
+		panel_lama = panel.get("panel")
+	var ada_panel_pop: bool = panel_lama != null \
+		or (panel is CanvasLayer and (panel as CanvasLayer).get_child_count() > 0)
 	await get_tree().create_timer(0.25).timeout
 	var h = bm.get("hologram_aktif")
 	_semak(slide_senarai_ok, "U2a: senarai slide ke kiri semasa perabot dipilih")
-	_semak(slide_panel_ok, "U2b: panel Rotate/Cancel slide masuk dari kiri")
+	_semak(not ada_panel_pop, "U2b: tiada panel Rotate/Cancel slide/pop out")
 	_semak(bool(bm.get("mod_pembinaan")) and is_instance_valid(h),
 		"U2: pilih Power Inverter -> mula mod placement")
-	_semak(panel_ctrl != null and absf(panel_ctrl.offset_left - 6.0) <= 0.6 \
-		and absf(panel_ctrl.offset_right - 186.0) <= 0.6,
-		"U2c: panel Rotate/Cancel berhenti di posisi asal, saiz kekal")
 	_semak(not bool(_bs.get("menu_terbuka")) and not items.visible,
 		"U3: senarai tutup selepas pilih perabot")
 	_semak(panel != null and is_instance_valid(panel) and bool(panel.get("visible")),
-		"U4: panel placement terbuka")
-	if panel != null:
-		var lbl := panel.find_child("LabelNama", true, false) as Label
-		var ikon := panel.find_child("IkonPerabot", true, false) as TextureRect
-		var btn_rot := panel.find_child("ButtonRotate", true, false) as Button
-		var btn_cancel := panel.find_child("ButtonCancel", true, false) as Button
-		_semak(lbl != null and lbl.text.contains("Inverter"),
-			"U5: panel papar nama perabot (%s)" % (lbl.text if lbl != null else "-"))
-		_semak(ikon != null and ikon.texture != null, "U6: panel papar ikon perabot")
-		_semak(btn_rot != null and btn_rot.text == "Rotate"
-			and btn_cancel != null and btn_cancel.text == "Cancel",
-			"U7: panel ada butang Rotate dan Cancel")
+		"U4: ikon placement aktif")
+	_semak(btn_rot != null and btn_rot.visible
+		and btn_cancel != null and btn_cancel.visible,
+		"U4b: ikon Rotate dan Cancel kelihatan")
+	if btn_rot != null and btn_cancel != null:
+		var tukul := _bs.find_child("BuildButton", true, false) as Button
+		_semak(btn_rot.icon != null and btn_cancel.icon != null
+			and btn_rot.text == "" and btn_cancel.text == ""
+			and btn_rot.flat and btn_cancel.flat
+			and btn_rot.expand_icon and btn_cancel.expand_icon
+			and btn_rot.custom_minimum_size == Vector2(32, 32)
+			and btn_cancel.custom_minimum_size == Vector2(32, 32),
+			"U7: ikon Rotate dan Cancel guna gaya ikon 32x32")
+		var r_rot0 := btn_rot.get_global_rect()
+		var r_can0 := btn_cancel.get_global_rect()
+		_semak(tukul != null and r_rot0.position.x >= tukul.get_global_rect().end.x - 0.6
+			and r_can0.position.x >= r_rot0.end.x - 0.6
+			and absf(r_rot0.position.y - tukul.get_global_rect().position.y) <= 0.6
+			and absf(r_can0.position.y - r_rot0.position.y) <= 0.6,
+			"U7b: ikon Rotate dan Cancel duduk sebelah ikon tukul")
+		# Kekal di tempat (tiada slide): posisi sama selepas menunggu.
+		await get_tree().create_timer(0.25).timeout
+		_semak(btn_rot.get_global_rect().position.distance_to(r_rot0.position) <= 0.01
+			and btn_cancel.get_global_rect().position.distance_to(r_can0.position) <= 0.01,
+			"U7c: ikon Rotate dan Cancel kekal di tempat")
 		var pusing_awal := JADUAL.rotasi_preview(h)
-		if btn_rot != null:
-			btn_rot.emit_signal("pressed")
-			await _tunggu_frame(1)
+		btn_rot.emit_signal("pressed")
+		await _tunggu_frame(1)
 		_semak(JADUAL.rotasi_preview(h) == JADUAL.rotasi_normal(pusing_awal + 90),
-			"U8: butang Rotate pusing preview 90° ikut jam (%d°)" % JADUAL.rotasi_preview(h))
+			"U8: ikon Rotate pusing preview 90° ikut jam (%d°)" % JADUAL.rotasi_preview(h))
 		_semak(_dekat(_saiz_tapak(h).x, 32.0) and _dekat(_saiz_tapak(h).y, 16.0),
 			"U9: tapak preview bertukar 16x32 -> 32x16 selepas rotate")
 		# PC: kekunci R pusing 90° lagi.
@@ -972,11 +987,12 @@ func _uji_panel() -> void:
 		await _tunggu_frame(1)
 		_semak(JADUAL.rotasi_preview(h) == JADUAL.rotasi_normal(rot_sebelum + 90),
 			"U10: kekunci R pusing preview 90° lagi (%d°)" % JADUAL.rotasi_preview(h))
-		if btn_cancel != null:
-			btn_cancel.emit_signal("pressed")
-			await _tunggu_frame(2)
-		_semak(not bool(bm.get("mod_pembinaan")) and not bool(panel.get("visible")),
-			"U11: Cancel tutup placement")
+		btn_cancel.emit_signal("pressed")
+		await _tunggu_frame(2)
+		_semak(not bool(bm.get("mod_pembinaan")) and not bool(panel.get("visible"))
+			and not btn_rot.visible and not btn_cancel.visible,
+			"U11: Cancel tutup placement dan sembunyi ikon")
+		await get_tree().create_timer(0.25).timeout
 		_semak(bool(_bs.get("menu_terbuka")) and items.visible,
 			"U12: Cancel balik ke senarai perabot")
 	_bs.queue_free()
