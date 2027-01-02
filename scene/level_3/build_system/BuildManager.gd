@@ -25,6 +25,7 @@ var posisi_jari_terakhir: Vector2 = Vector2.ZERO
 # Sentuhan: jari yang sedang mengheret preview, dan jumlah jarak heretekan
 # untuk bezakan "heret" (gerak) dengan "tap" (sahkan bina).
 var jari_bina: int = -1
+var jari_aktif: int = -1
 var jarak_heretan: float = 0.0
 const JARAK_TAP_MAKS: float = 14.0
 
@@ -109,6 +110,7 @@ func mulakan_pembinaan(laluan_preview: String, laluan_actual: String, _nama_grou
 
 	posisi_jari_terakhir = get_viewport().get_mouse_position()
 	jari_bina = -1
+	jari_aktif = -1
 	jarak_heretan = 0.0
 	_tekan_atas_ui_preview = false
 	
@@ -152,6 +154,42 @@ func _input(event: InputEvent):
 				putar_preview()
 				get_viewport().set_input_as_handled()
 			return
+	# Pengesanan jari sentuhan mesti berlaku walaupun sebelum tempoh cooldown
+	# tamat atau preview belum siap, supaya delta drag pertama tidak dikira
+	# daripada posisi lama (punca preview lompat jauh).
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			jari_aktif = event.index
+			posisi_jari_terakhir = event.position
+			if mod_pembinaan and is_instance_valid(hologram_aktif):
+				_tekan_atas_ui_preview = _kena_ui_preview(event.position)
+			else:
+				_tekan_atas_ui_preview = false
+		elif event.index == jari_aktif:
+			jari_aktif = -1
+		return
+	if event is InputEventScreenDrag:
+		if not mod_pembinaan or not is_instance_valid(hologram_aktif):
+			return
+		if jari_aktif < 0:
+			# Sentuhan mula sebelum mod letak aktif: ambil posisi jari semasa
+			# tanpa menggerakkan preview.
+			jari_aktif = event.index
+			posisi_jari_terakhir = event.position
+			return
+		if event.index != jari_aktif:
+			return
+		if _tekan_atas_ui_preview or _kena_panel(event.position):
+			posisi_jari_terakhir = event.position
+			return
+		var jarak_skrin = event.position - posisi_jari_terakhir
+		if jarak_skrin.length_squared() <= 0.0:
+			return
+		var jarak_dunia = get_viewport().get_canvas_transform().affine_inverse().basis_xform(jarak_skrin)
+		_letak_hologram(hologram_aktif.global_position + jarak_dunia)
+		posisi_jari_terakhir = event.position
+		jarak_heretan += jarak_skrin.length()
+		return
 	# Pada telefon, sentuhan turut menjana event mouse maya. Abaikan mouse maya
 	# itu supaya kawalan sentuhan (heret preview + tap sahkan) yang digunakan.
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
@@ -185,25 +223,7 @@ func _input(event: InputEvent):
 				cuba_bina()
 				get_viewport().set_input_as_handled()
 		return
-		
-	if event is InputEventScreenTouch:
-		# Jika sentuhan terkena pada mana-mana butang UI, abaikan pergerakan drag hologram
-		if event.pressed:
-			posisi_jari_terakhir = event.position
-			_tekan_atas_ui_preview = _kena_ui_preview(event.position)
 
-	if event is InputEventScreenDrag:
-		if _kena_panel(event.position):
-			return
-		var jarak_skrin = event.position - posisi_jari_terakhir
-		var jarak_dunia = get_tree().current_scene.get_canvas_transform().affine_inverse().basis_xform(jarak_skrin)
-		
-		_letak_hologram(hologram_aktif.global_position + jarak_dunia)
-		posisi_jari_terakhir = event.position
-		jarak_heretan += jarak_skrin.length()
-
-# --- VERSI SENTUHAN: heret = gerakkan preview, tap = sahkan bina ---
-# Guna _unhandled_input supaya tap pada butang/panel UI tidak membina bangunan.
 func _unhandled_input(event: InputEvent) -> void:
 	if LapisanPanelUI.ui_dikunci(self):
 		return
@@ -393,6 +413,7 @@ func lepas_preview_rancangan() -> void:
 	boleh_terima_sentuhan = false
 	laluan_preview_semasa = ""
 	jari_bina = -1
+	jari_aktif = -1
 	jarak_heretan = 0.0
 	_sembunyi_panel_penempatan()
 	hologram_aktif = null
@@ -402,6 +423,7 @@ func tamatkan_pembinaan():
 	boleh_terima_sentuhan = false
 	laluan_preview_semasa = ""
 	jari_bina = -1
+	jari_aktif = -1
 	jarak_heretan = 0.0
 	_sembunyi_panel_penempatan()
 	
